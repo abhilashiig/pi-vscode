@@ -1,6 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Brain,
+  Check,
+  ChevronDown,
+  ChevronRight,
   Code2,
   CornerDownLeft,
   FilePlus,
@@ -70,11 +73,34 @@ export const Composer: React.FC<ComposerProps> = ({
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const modelPickerRef = useRef<HTMLDivElement>(null);
   const [images, setImages] = useState<ImageContent[]>([]);
   const [streamMode, setStreamMode] = useState<StreamingBehavior>('steer');
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState('');
+  const [collapsedProviders, setCollapsedProviders] = useState<Record<string, boolean>>({});
   const [acIndex, setAcIndex] = useState(0);
+
+  // Close model picker on outside click or Escape
+  useEffect(() => {
+    if (!modelPickerOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (modelPickerRef.current && !modelPickerRef.current.contains(e.target as Node)) {
+        setModelPickerOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModelPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [modelPickerOpen]);
 
   // Auto-resize textarea
   useEffect(() => {
@@ -146,6 +172,31 @@ export const Composer: React.FC<ComposerProps> = ({
     }
     return Array.from(map.entries());
   }, [models, modelSearch]);
+
+  // When opening the model picker with multiple providers, expand the active provider by default
+  const toggleModelPicker = () => {
+    setModelPickerOpen((wasOpen) => {
+      const nextOpen = !wasOpen;
+      if (nextOpen) {
+        const providerIds = Array.from(new Set(models.map((m) => m.provider)));
+        if (providerIds.length > 1) {
+          const activeProv = state?.model?.provider ?? providerIds[0];
+          const nextCollapsed: Record<string, boolean> = {};
+          for (const p of providerIds) {
+            nextCollapsed[p] = p !== activeProv;
+          }
+          setCollapsedProviders(nextCollapsed);
+        } else {
+          setCollapsedProviders({});
+        }
+      }
+      return nextOpen;
+    });
+  };
+
+  const toggleProviderCollapse = (provider: string) => {
+    setCollapsedProviders((prev) => ({ ...prev, [provider]: !prev[provider] }));
+  };
 
   const applySlashSelection = (name: string) => {
     onChange(`/${name} `);
@@ -350,7 +401,7 @@ export const Composer: React.FC<ComposerProps> = ({
 
       {/* Model Picker Popover */}
       {modelPickerOpen && (
-        <div className="pi-popover pi-model-popover">
+        <div ref={modelPickerRef} className="pi-popover pi-model-popover">
           <div className="pi-popover-header">
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Search size={13} style={{ color: 'var(--pi-fg-muted)' }} />
@@ -384,35 +435,58 @@ export const Composer: React.FC<ComposerProps> = ({
                 </button>
               </div>
             ) : (
-              groupedModels.map(([provider, list]) => (
-                <div key={provider}>
-                  <div className="pi-model-group-label">{provider}</div>
-                  {list.map((m) => {
-                    const active = state?.model?.provider === m.provider && state?.model?.id === m.id;
-                    return (
-                      <div
-                        key={`${m.provider}/${m.id}`}
-                        className={`pi-ac-item ${active ? 'selected' : ''}`}
-                        onClick={() => {
-                          setModelPickerOpen(false);
-                          postToHost({ type: 'setModel', provider: m.provider, modelId: m.id });
-                        }}
-                      >
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <div className="pi-ac-name" style={{ fontWeight: active ? 700 : 500 }}>
-                            {m.name || m.id}
-                          </div>
-                          <div className="pi-ac-desc">
-                            {m.id}
-                            {m.contextWindow ? ` · ${Math.round(m.contextWindow / 1000)}k ctx` : ''}
-                          </div>
-                        </div>
-                        {m.reasoning && <span className="pi-tag">think</span>}
+              groupedModels.map(([provider, list]) => {
+                const isSearching = modelSearch.trim().length > 0;
+                const isCollapsed = !isSearching && Boolean(collapsedProviders[provider]);
+                const hasActiveModel = state?.model?.provider === provider;
+                return (
+                  <div key={provider} className={`pi-model-group ${hasActiveModel ? 'has-active' : ''}`}>
+                    <button
+                      type="button"
+                      className="pi-model-group-header"
+                      onClick={() => toggleProviderCollapse(provider)}
+                    >
+                      <span className="pi-model-group-left">
+                        {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                        {hasActiveModel && <span className="pi-status-dot ready" />}
+                        <span className="pi-model-group-name">{provider}</span>
+                      </span>
+                      <span className="pi-tag muted">{list.length}</span>
+                    </button>
+                    {!isCollapsed && (
+                      <div className="pi-model-group-items">
+                        {list.map((m) => {
+                          const active = state?.model?.provider === m.provider && state?.model?.id === m.id;
+                          return (
+                            <div
+                              key={`${m.provider}/${m.id}`}
+                              className={`pi-ac-item ${active ? 'selected' : ''}`}
+                              onClick={() => {
+                                setModelPickerOpen(false);
+                                postToHost({ type: 'setModel', provider: m.provider, modelId: m.id });
+                              }}
+                            >
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div className="pi-ac-name" style={{ fontWeight: active ? 700 : 500 }}>
+                                  {m.name || m.id}
+                                </div>
+                                <div className="pi-ac-desc">
+                                  {m.id}
+                                  {m.contextWindow ? ` · ${Math.round(m.contextWindow / 1000)}k ctx` : ''}
+                                </div>
+                              </div>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                                {m.reasoning && <span className="pi-tag">think</span>}
+                                {active && <Check size={13} style={{ color: 'var(--pi-ok)' }} />}
+                              </span>
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
-                </div>
-              ))
+                    )}
+                  </div>
+                );
+              })
             )}
           </div>
         </div>
@@ -458,7 +532,7 @@ export const Composer: React.FC<ComposerProps> = ({
             <button
               type="button"
               className="pi-pill"
-              onClick={() => setModelPickerOpen((v) => !v)}
+              onClick={toggleModelPicker}
               title="Switch Pi model"
             >
               <Sparkles size={11} />
