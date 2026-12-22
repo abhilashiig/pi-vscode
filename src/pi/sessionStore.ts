@@ -1,0 +1,203 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { PiSessionSummary } from './types';
+
+function extractTextFromContent(content: unknown): string {
+  if (typeof content === 'string') {
+    return content;
+  }
+  if (Array.isArray(content)) {
+    for (const part of content) {
+      if (part && typeof part === 'object' && (part as { type?: string }).type === 'text') {
+        const text = (part as { text?: string }).text;
+        if (typeof text === 'string' && text.trim()) {
+          return text;
+        }
+      }
+    }
+  }
+  return '';
+}
+
+function parseSessionFile(filePath: string, currentWorkspace?: string): PiSessionSummary | null {
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size === 0) {
+      return null;
+    }
+
+    // Read up to first 64KB + last 16KB to find header, first user prompt, and latest session_info name quickly
+    const fd = fs.openSync(filePath, 'r');
+    let headText = '';
+    let tailText = '';
+    try {
+      const headLen = Math.min(stat.size, 65536);
+      const headBuf = Buffer.alloc(headLen);
+      fs.readSync(fd, headBuf, 0, headLen, 0);
+      headText = headBuf.toString('utf8');
+
+      if (stat.size > 65536) {
+        const tailLen = Math.min(stat.size - 65536, 16384);
+        const tailBuf = Buffer.alloc(tailLen);
+        fs.readSync(fd, tailBuf, 0, tailLen, stat.size - tailLen);
+        tailText = tailBuf.toString('utf8');
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+
+    const headLines = headText.split('\n');
+    let id = path.basename(filePath, '.jsonl');
+    let cwd: string | undefined;
+    let timestamp = stat.mtime.toISOString();
+    let name: string | undefined;
+    let preview = '';
+    let messageCount = 0;
+
+    for (const line of headLines) {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        continue;
+      }
+      try {
+        const rec = JSON.parse(trimmed) as Record<string, unknown>;
+        if (rec.type === 'session') {
+          if (typeof rec.id === 'string') {
+            id = rec.id;
+          }
+          if (typeof rec.cwd === 'string') {
+            cwd = rec.cwd;
+          }
+          if (typeof rec.timestamp === 'string') {
+            timestamp = rec.timestamp;
+          }
+        } else if (rec.type === 'session_info' && typeof rec.name === 'string') {
+          name = rec.name;
+        } else if (rec.type === 'message') {
+          messageCount++;
+          const msg = rec.message as Record<string, unknown> | undefined;
+          if (!preview && msg?.role === 'user') {
+            const text = extractTextFromContent(msg.content).replace(/\s+/g, ' ').trim();
+            if (text) {
+              preview = text.length > 100 ? `${text.slice(0, 97)}...` : text;
+            }
+          }
+        }
+      } catch {
+        // truncated trailing line in buffer is expected
+      }
+    }
+
+    if (tailText) {
+      for (const line of tailText.split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed) {
+          continue;
+        }
+        try {
+          const rec = JSON.parse(trimmed) as Record<string, unknown>;
+          if (rec.type === 'session_info' && typeof rec.name === 'string') {
+            name = rec.name;
+          }
+        } catch {
+          // ignore partial boundary line
+        }
+      }
+    }
+
+    const normalizedWs = currentWorkspace ? path.resolve(currentWorkspace).toLowerCase() : '';
+    const normalizedCwd = cwd ? path.resolve(cwd).toLowerCase() : '';
+    const isCurrentWorkspace = Boolean(normalizedWs && normalizedCwd && normalizedCwd === normalizedWs);
+
+    return {
+      id,
+      filePath,
+      name,
+      cwd,
+      timestamp,
+      updatedAt: stat.mtimeMs,
+      preview: preview || '(empty session)',
+      messageCount,
+      isCurrentWorkspace,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function listPiSessions(
+  agentDir: string,
+  customSessionDir?: string,
+  currentWorkspace?: string,
+  limit = 60,
+): PiSessionSummary[] {
+  const rootDir = customSessionDir?.trim() || path.join(agentDir, 'sessions');
+  if (!fs.existsSync(rootDir)) {
+    return [];
+  }
+
+  const files: string[] = [];
+  const walk = (dir: string, depth = 0) => {
+    if (depth > 3) {
+      return;
+    }
+    try {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full, depth + 1);
+        } else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+          files.push(full);
+        }
+      }
+    } catch {
+      // ignore unreadable directories
+    }
+  };
+
+  walk(rootDir);
+
+  // Sort by mtime desc first so we only parse the newest N files
+  const withStats = files
+    .map((filePath) => {
+      try {
+        return { filePath, mtimeMs: fs.statSync(filePath).mtimeMs };
+      } catch {
+        return null;
+      }
+    })
+    .filter((item): item is { filePath: string; mtimeMs: number } => item !== null)
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+  const sessions: PiSessionSummary[] = [];
+  for (const item of withStats.slice(0, limit * 2)) {
+    const parsed = parseSessionFile(item.filePath, currentWorkspace);
+    if (parsed) {
+      sessions.push(parsed);
+    }
+    if (sessions.length >= limit) {
+      break;
+    }
+  }
+
+  // Put current workspace sessions first, preserving recency inside each bucket
+  sessions.sort((a, b) => {
+    if (a.isCurrentWorkspace !== b.isCurrentWorkspace) {
+      return a.isCurrentWorkspace ? -1 : 1;
+    }
+    return b.updatedAt - a.updatedAt;
+  });
+
+  return sessions;
+}
+
+export function deletePiSessionFile(filePath: string, agentDir: string, customSessionDir?: string): void {
+  const rootDir = path.resolve(customSessionDir?.trim() || path.join(agentDir, 'sessions'));
+  const resolved = path.resolve(filePath);
+  if (!resolved.startsWith(rootDir + path.sep) || !resolved.endsWith('.jsonl')) {
+    throw new Error('Refusing to delete file outside Pi session directory.');
+  }
+  if (fs.existsSync(resolved)) {
+    fs.unlinkSync(resolved);
+  }
+}

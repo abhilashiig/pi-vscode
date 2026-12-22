@@ -1,0 +1,317 @@
+{
+  "name": "pi-vscode",
+  "displayName": "Pi Coding Agent",
+  "description": "Use the Pi coding agent (earendil-works/pi) in VS Code with a rich Agent Chat panel, native @pi Chat Participant, full Pi extension/skill/MCP support, and built-in settings & provider management — works even without the Pi CLI installed.",
+  "version": "0.1.0",
+  "publisher": "pi-community",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/abhilashiig/pi-vscode"
+  },
+  "homepage": "https://github.com/abhilashiig/pi-vscode#readme",
+  "bugs": {
+    "url": "https://github.com/abhilashiig/pi-vscode/issues"
+  },
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "pi",
+    "ai",
+    "coding-agent",
+    "chat",
+    "mcp",
+    "llm",
+    "earendil-works"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "icon": "media/pi-icon.png",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "pi-sidebar",
+          "title": "Pi",
+          "icon": "media/pi-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "pi-sidebar": [
+        {
+          "type": "webview",
+          "id": "pi.chatView",
+          "name": "Pi Agent",
+          "icon": "media/pi-icon.svg",
+          "contextualTitle": "Pi Coding Agent"
+        }
+      ]
+    },
+    "chatParticipants": [
+      {
+        "id": "pi-vscode.pi",
+        "name": "pi",
+        "fullName": "Pi Coding Agent",
+        "description": "Run the Pi coding agent with full tool, extension, skill, and MCP support",
+        "isSticky": true,
+        "commands": [
+          {
+            "name": "new",
+            "description": "Start a fresh Pi session"
+          },
+          {
+            "name": "compact",
+            "description": "Compact conversation context (optional instructions)"
+          },
+          {
+            "name": "model",
+            "description": "Show or switch active Pi model (e.g. /model anthropic/claude-sonnet-4)"
+          },
+          {
+            "name": "thinking",
+            "description": "Set thinking level (off, minimal, low, medium, high, xhigh, max)"
+          },
+          {
+            "name": "status",
+            "description": "Show current Pi session state, model, tokens, and cost"
+          },
+          {
+            "name": "commands",
+            "description": "List available Pi extension commands, skills, and prompt templates"
+          },
+          {
+            "name": "reload",
+            "description": "Restart Pi runtime to reload settings, extensions, skills, and MCP servers"
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "pi.openChat",
+        "title": "Open Chat",
+        "category": "Pi",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "pi.openInEditor",
+        "title": "Open Chat in Editor Tab",
+        "category": "Pi",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "pi.openSettings",
+        "title": "Open Settings & Providers",
+        "category": "Pi",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "pi.newSession",
+        "title": "New Session",
+        "category": "Pi",
+        "icon": "$(add)"
+      },
+      {
+        "command": "pi.switchModel",
+        "title": "Switch Model",
+        "category": "Pi",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "pi.switchThinkingLevel",
+        "title": "Switch Thinking Level",
+        "category": "Pi",
+        "icon": "$(lightbulb)"
+      },
+      {
+        "command": "pi.runCommand",
+        "title": "Run Extension / Skill Command",
+        "category": "Pi",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "pi.compactContext",
+        "title": "Compact Context",
+        "category": "Pi",
+        "icon": "$(fold)"
+      },
+      {
+        "command": "pi.sendSelection",
+        "title": "Add Selection to Chat",
+        "category": "Pi"
+      },
+      {
+        "command": "pi.explainSelection",
+        "title": "Explain Selection",
+        "category": "Pi"
+      },
+      {
+        "command": "pi.reviewSelection",
+        "title": "Review Selection",
+        "category": "Pi"
+      },
+      {
+        "command": "pi.restartRuntime",
+        "title": "Restart Pi Runtime",
+        "category": "Pi",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "pi.showLogs",
+        "title": "Show Pi Runtime Logs",
+        "category": "Pi",
+        "icon": "$(output)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "pi.newSession",
+          "when": "view == pi.chatView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "pi.openInEditor",
+          "when": "view == pi.chatView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "pi.openSettings",
+          "when": "view == pi.chatView",
+          "group": "navigation@3"
+        },
+        {
+          "command": "pi.restartRuntime",
+          "when": "view == pi.chatView",
+          "group": "navigation@4"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "pi.editorSubmenu",
+          "group": "navigation@100"
+        }
+      ],
+      "pi.editorSubmenu": [
+        {
+          "command": "pi.sendSelection",
+          "group": "1_chat@1"
+        },
+        {
+          "command": "pi.explainSelection",
+          "when": "editorHasSelection",
+          "group": "1_chat@2"
+        },
+        {
+          "command": "pi.reviewSelection",
+          "when": "editorHasSelection",
+          "group": "1_chat@3"
+        }
+      ]
+    },
+    "submenus": [
+      {
+        "id": "pi.editorSubmenu",
+        "label": "Pi Coding Agent"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "pi.openChat",
+        "key": "ctrl+alt+p",
+        "mac": "cmd+alt+p"
+      },
+      {
+        "command": "pi.sendSelection",
+        "key": "ctrl+alt+l",
+        "mac": "cmd+alt+l",
+        "when": "editorTextFocus"
+      }
+    ],
+    "configuration": {
+      "title": "Pi Coding Agent",
+      "properties": {
+        "pi.runtimeMode": {
+          "type": "string",
+          "enum": [
+            "bundled",
+            "auto",
+            "system"
+          ],
+          "enumDescriptions": [
+            "Always use the Pi runtime bundled with this extension (no CLI installation needed; shares ~/.pi/agent).",
+            "Use system-installed Pi CLI if found in PATH or ~/.local/bin/pi, otherwise fall back to the bundled runtime.",
+            "Strictly use the system Pi CLI or custom pi.executablePath."
+          ],
+          "default": "bundled",
+          "description": "Which Pi CLI runtime to launch for RPC sessions and management commands."
+        },
+        "pi.executablePath": {
+          "type": "string",
+          "default": "",
+          "description": "Optional path to a custom Pi binary or dist/bundle/cli.js file (overrides runtimeMode when set)."
+        },
+        "pi.agentDir": {
+          "type": "string",
+          "default": "",
+          "description": "Override the Pi agent configuration directory (defaults to PI_CODING_AGENT_DIR or ~/.pi/agent)."
+        },
+        "pi.sessionDir": {
+          "type": "string",
+          "default": "",
+          "description": "Override the Pi session storage directory."
+        },
+        "pi.autoApproveProject": {
+          "type": "boolean",
+          "default": true,
+          "description": "Pass --approve when the VS Code workspace is trusted so project-local .pi/ extensions, MCP servers, and settings load automatically."
+        },
+        "pi.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Additional CLI flags forwarded to the Pi RPC process."
+        },
+        "pi.showStatusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the active Pi model, thinking level, and context usage in the VS Code status bar."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build:ext": "node esbuild.mjs",
+    "watch:ext": "node esbuild.mjs --watch",
+    "build:webview": "npm --prefix webview-ui run build",
+    "watch:webview": "npm --prefix webview-ui run build -- --watch",
+    "build": "npm run build:ext && npm run build:webview",
+    "typecheck": "tsc --noEmit && npm --prefix webview-ui run typecheck",
+    "test": "vitest run",
+    "check-pi-compat": "node scripts/check-rpc-compat.mjs",
+    "sync-pi": "node scripts/sync-upstream.mjs",
+    "package": "npm run build && npx --yes @vscode/vsce package"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "^1.11.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.95.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  }
+}
