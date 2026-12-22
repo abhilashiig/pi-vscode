@@ -398,15 +398,55 @@ body,
 }
 
 /* Message Bubbles */
-.pi-msg-user {
+.pi-msg-user-wrap {
   align-self: flex-end;
   max-width: 92%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.pi-msg-user {
+  width: 100%;
   background: var(--pi-surface-elevated);
   border: 1px solid var(--pi-border);
   border-radius: 12px 12px 4px 12px;
   padding: 9px 12px;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.pi-msg-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.72;
+  transition: opacity 0.12s;
+}
+
+.pi-msg-user-wrap:hover .pi-msg-actions,
+.pi-msg-assistant:hover .pi-msg-meta-row {
+  opacity: 1;
+}
+
+.pi-msg-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--pi-fg-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pi-msg-action-btn:hover {
+  color: var(--pi-fg);
+  background: var(--pi-surface-hover);
+  border-color: var(--pi-border);
 }
 
 .pi-msg-user-images {

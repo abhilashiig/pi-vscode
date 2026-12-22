@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowDown, ChevronRight, RefreshCw, Sparkles, Terminal } from 'lucide-react';
+import { AlertTriangle, ArrowDown, Check, ChevronRight, Copy, Pencil, RefreshCw, Sparkles, Terminal } from 'lucide-react';
 import { Composer } from './components/Composer';
 import { ExtensionBar, ExtensionWidgetEntry } from './components/ExtensionBar';
 import { ExtensionUiCard } from './components/ExtensionUiCard';
@@ -110,6 +110,7 @@ export default function App() {
 
   // Composer & CLI action outputs & toasts
   const [composerValue, setComposerValue] = useState('');
+  const [copiedMsgKey, setCopiedMsgKey] = useState<string | null>(null);
   const [cliOutputs, setCliOutputs] = useState<Record<string, { success: boolean; output: string }>>({});
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -524,6 +525,11 @@ export default function App() {
           }
           break;
 
+        case 'setComposerText':
+          setActiveView('chat');
+          setComposerValue(msg.text);
+          break;
+
         case 'navigateView':
           setActiveView(msg.view);
           if (msg.settingsTab) setSettingsTab(msg.settingsTab);
@@ -612,6 +618,15 @@ export default function App() {
     });
   };
 
+  const copyMessageText = useCallback((key: string, text: string) => {
+    if (!text) return;
+    void navigator.clipboard.writeText(text);
+    setCopiedMsgKey(key);
+    setTimeout(() => {
+      setCopiedMsgKey((curr) => (curr === key ? null : curr));
+    }, 1500);
+  }, []);
+
   const visibleMessages = useMemo(
     () =>
       messages.filter(
@@ -625,6 +640,15 @@ export default function App() {
       ),
     [messages],
   );
+
+  const lastUserMsgIndex = useMemo(() => {
+    for (let i = visibleMessages.length - 1; i >= 0; i--) {
+      if (visibleMessages[i].role === 'user') {
+        return i;
+      }
+    }
+    return -1;
+  }, [visibleMessages]);
 
   return (
     <div className="pi-shell">
@@ -743,24 +767,58 @@ export default function App() {
                   const u = msg as UserMessage;
                   const text = extractTextFromContent(u.content);
                   const imgs = extractImagesFromContent(u.content);
+                  const isLastUser = idx === lastUserMsgIndex;
+                  const copyKey = `u-${idx}`;
                   return (
-                    <div key={`u-${idx}`} className="pi-msg-user">
-                      {text}
-                      {imgs.length > 0 && (
-                        <div className="pi-msg-user-images">
-                          {imgs.map((img, i) => (
-                            <img key={i} src={`data:${img.mimeType};base64,${img.data}`} alt="uploaded" />
-                          ))}
-                        </div>
-                      )}
+                    <div key={copyKey} className="pi-msg-user-wrap">
+                      <div className="pi-msg-user">
+                        {text}
+                        {imgs.length > 0 && (
+                          <div className="pi-msg-user-images">
+                            {imgs.map((img, i) => (
+                              <img key={i} src={`data:${img.mimeType};base64,${img.data}`} alt="uploaded" />
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="pi-msg-actions user">
+                        {text && (
+                          <button
+                            type="button"
+                            className="pi-msg-action-btn"
+                            onClick={() => copyMessageText(copyKey, text)}
+                            title="Copy prompt"
+                          >
+                            {copiedMsgKey === copyKey ? <Check size={11} /> : <Copy size={11} />}
+                            <span>{copiedMsgKey === copyKey ? 'Copied' : 'Copy'}</span>
+                          </button>
+                        )}
+                        {isLastUser && (
+                          <button
+                            type="button"
+                            className="pi-msg-action-btn"
+                            onClick={() => postToHost({ type: 'editLastPrompt' })}
+                            title="Edit last prompt (rewinds into a new branch before this turn)"
+                          >
+                            <Pencil size={11} />
+                            <span>Edit</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 }
 
                 if (msg.role === 'assistant') {
                   const a = msg as AssistantMessage;
+                  const copyKey = `a-${idx}`;
+                  const responseMarkdown = (a.content ?? [])
+                    .filter((b): b is Extract<AssistantContentBlock, { type: 'text' }> => b.type === 'text')
+                    .map((b) => b.text)
+                    .join('\n\n')
+                    .trim();
                   return (
-                    <div key={`a-${idx}`} className="pi-msg-assistant">
+                    <div key={copyKey} className="pi-msg-assistant">
                       {(a.content ?? []).map((blk: AssistantContentBlock, bIdx: number) => {
                         if (blk.type === 'thinking') {
                           return <ThinkingBlock key={bIdx} thinking={blk.thinking} redacted={blk.redacted} />;
@@ -795,11 +853,26 @@ export default function App() {
                         <div className="pi-banner error">{a.errorMessage}</div>
                       )}
 
-                      {a.usage && a.usage.totalTokens > 0 && (
+                      {(responseMarkdown || (a.usage && a.usage.totalTokens > 0)) && (
                         <div className="pi-msg-meta-row">
-                          <span>{a.model || a.responseModel}</span>
-                          <span>· {a.usage.totalTokens.toLocaleString()} tok</span>
-                          {a.usage.cost?.total > 0 && <span>· ${a.usage.cost.total.toFixed(4)}</span>}
+                          {responseMarkdown && (
+                            <button
+                              type="button"
+                              className="pi-msg-action-btn"
+                              onClick={() => copyMessageText(copyKey, responseMarkdown)}
+                              title="Copy response markdown"
+                            >
+                              {copiedMsgKey === copyKey ? <Check size={11} /> : <Copy size={11} />}
+                              <span>{copiedMsgKey === copyKey ? 'Copied' : 'Copy'}</span>
+                            </button>
+                          )}
+                          {a.usage && a.usage.totalTokens > 0 && (
+                            <>
+                              <span>{a.model || a.responseModel}</span>
+                              <span>· {a.usage.totalTokens.toLocaleString()} tok</span>
+                              {a.usage.cost?.total > 0 && <span>· ${a.usage.cost.total.toFixed(4)}</span>}
+                            </>
+                          )}
                         </div>
                       )}
                     </div>

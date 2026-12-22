@@ -577,6 +577,29 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
           return;
         }
 
+        case 'editLastPrompt': {
+          await client.ensureStarted();
+          const st = await client.getState();
+          if (st.isStreaming) {
+            await client.clearQueue().catch(() => undefined);
+            await client.abort();
+          }
+          const candidates = await client.getForkMessages();
+          if (!candidates.length) {
+            this.broadcast({ type: 'toast', level: 'info', message: 'No prompt available to edit yet.' });
+            return;
+          }
+          const last = candidates[candidates.length - 1];
+          const res = await client.fork(last.entryId);
+          if (res.cancelled) {
+            this.broadcast({ type: 'toast', level: 'warning', message: 'Edit cancelled by extension.' });
+            return;
+          }
+          await this.syncAll();
+          this.postToSurface(surface, { type: 'setComposerText', text: res.text || last.text });
+          return;
+        }
+
         case 'forkSession': {
           let entryId = msg.entryId;
           if (!entryId) {
@@ -601,6 +624,9 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
           const res = await client.fork(entryId);
           if (!res.cancelled) {
             await this.syncAll();
+            if (res.text) {
+              this.postToSurface(surface, { type: 'setComposerText', text: res.text });
+            }
             this.broadcast({ type: 'toast', level: 'info', message: 'Forked into a new Pi session.' });
           }
           return;

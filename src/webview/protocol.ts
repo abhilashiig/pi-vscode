@@ -58,6 +58,7 @@ export type HostToWebviewMessage =
   | { type: 'extensionUiNotification'; request: ExtensionUiFireAndForgetRequest }
   | { type: 'workspaceFiles'; query: string; files: string[] }
   | { type: 'injectContext'; text: string; autoSend?: boolean }
+  | { type: 'setComposerText'; text: string }
   | { type: 'navigateView'; view: 'chat' | 'settings'; settingsTab?: string }
   | { type: 'cliActionResult'; actionId: string; success: boolean; output: string }
   | { type: 'toast'; level: 'info' | 'warning' | 'error'; message: string };
@@ -75,6 +76,7 @@ export type WebviewToHostMessage =
   | { type: 'switchSession'; sessionPath: string }
   | { type: 'deleteSession'; sessionPath: string }
   | { type: 'renameSession'; name: string }
+  | { type: 'editLastPrompt' }
   | { type: 'forkSession'; entryId?: string }
   | { type: 'cloneSession' }
   | { type: 'compact'; customInstructions?: string }
