@@ -103,8 +103,8 @@ export default function App() {
   // Session-wide average speed telemetry (prefill & decode tok/s across entire session)
   const [speedStats, setSpeedStats] = useState<SessionSpeedStats>(() => createEmptySpeedStats());
   const activeSessionKeyRef = useRef<string | undefined>(undefined);
-  const turnTimingRef = useRef<{ startedAt: number | null; firstTokenAt: number | null }>({
-    startedAt: null,
+  const turnTimingRef = useRef<{ requestStartedAt: number | null; firstTokenAt: number | null }>({
+    requestStartedAt: null,
     firstTokenAt: null,
   });
 
@@ -136,6 +136,12 @@ export default function App() {
           setStreamingDraft(null);
           setRetryBanner(null);
           setLiveBashOutput(null);
+          turnTimingRef.current = { requestStartedAt: null, firstTokenAt: null };
+          break;
+
+        case 'turn_start':
+          // Pi emits turn_start right before streamAssistantResponse sends the HTTP request.
+          turnTimingRef.current = { requestStartedAt: performance.now(), firstTokenAt: null };
           break;
 
         case 'message_start': {
@@ -143,7 +149,11 @@ export default function App() {
           if (msg.role === 'user') {
             setMessages((prev) => [...prev, msg]);
           } else if (msg.role === 'assistant') {
-            turnTimingRef.current = { startedAt: performance.now(), firstTokenAt: null };
+            // Do NOT overwrite requestStartedAt here — Pi emits message_start only after
+            // HTTP 200 headers arrive (after server-side prefill on vLLM/llama.cpp).
+            if (turnTimingRef.current.requestStartedAt === null) {
+              turnTimingRef.current = { requestStartedAt: performance.now(), firstTokenAt: null };
+            }
             setStreamingDraft({ blocks: [] });
           }
           break;
@@ -152,7 +162,7 @@ export default function App() {
         case 'message_update': {
           const ev = (event as Extract<PiSessionEvent, { type: 'message_update' }>).assistantMessageEvent;
           if (
-            turnTimingRef.current.startedAt !== null &&
+            turnTimingRef.current.requestStartedAt !== null &&
             turnTimingRef.current.firstTokenAt === null &&
             (ev.type === 'text_delta' || ev.type === 'thinking_delta' || ev.type === 'toolcall_delta')
           ) {
@@ -220,15 +230,22 @@ export default function App() {
 
         case 'message_end': {
           const msg = (event as Extract<PiSessionEvent, { type: 'message_end' }>).message;
-          if (msg.role === 'assistant') {
+          if (msg.role === 'user' || msg.role === 'system') {
+            // Pin request start right as Pi finishes emitting user/system messages and begins the LLM call.
+            turnTimingRef.current = { requestStartedAt: performance.now(), firstTokenAt: null };
+          } else if (msg.role === 'assistant') {
             const assistantMsg = msg as AssistantMessage;
             const now = performance.now();
-            const { startedAt, firstTokenAt } = turnTimingRef.current;
-            turnTimingRef.current = { startedAt: null, firstTokenAt: null };
+            const { requestStartedAt, firstTokenAt } = turnTimingRef.current;
+            turnTimingRef.current = { requestStartedAt: null, firstTokenAt: null };
 
-            if (startedAt !== null && assistantMsg.usage) {
-              const ttftMs = firstTokenAt !== null ? Math.max(0, firstTokenAt - startedAt) : Math.max(0, now - startedAt);
+            if (requestStartedAt !== null && assistantMsg.usage) {
+              const ttftMs =
+                firstTokenAt !== null
+                  ? Math.max(0, firstTokenAt - requestStartedAt)
+                  : Math.max(0, now - requestStartedAt);
               const decodeMs = firstTokenAt !== null ? Math.max(0, now - firstTokenAt) : 0;
+              // Excludes cacheRead (KV-cache hits) — counts newly prefilled uncached + cache-write tokens.
               const prefillTokens =
                 (assistantMsg.usage.input ?? 0) + (assistantMsg.usage.cacheWrite ?? 0);
               const decodeTokens = assistantMsg.usage.output ?? 0;
@@ -312,6 +329,7 @@ export default function App() {
 
         case 'auto_retry_start': {
           const ev = event as Extract<PiSessionEvent, { type: 'auto_retry_start' }>;
+          turnTimingRef.current = { requestStartedAt: null, firstTokenAt: null };
           setRetryBanner(`Retrying (${ev.attempt}/${ev.maxAttempts}) in ${Math.round(ev.delayMs / 1000)}s: ${ev.errorMessage}`);
           break;
         }

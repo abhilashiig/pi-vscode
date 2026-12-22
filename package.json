@@ -2,7 +2,7 @@
   "name": "pi-vscode",
   "displayName": "Pi Coding Agent",
   "description": "Use the Pi coding agent (earendil-works/pi) in VS Code with a rich Agent Chat panel, native @pi Chat Participant, full Pi extension/skill/MCP support, and built-in settings & provider management — works even without the Pi CLI installed.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "publisher": "pi-community",
   "license": "MIT",
   "repository": {

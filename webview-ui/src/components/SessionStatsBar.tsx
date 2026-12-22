@@ -16,6 +16,8 @@ export const SessionStatsBar: React.FC<SessionStatsBarProps> = ({ stats, speed, 
   const totalOutput = stats?.tokens.output ?? 0;
   const totalCacheRead = stats?.tokens.cacheRead ?? 0;
   const totalCacheWrite = stats?.tokens.cacheWrite ?? 0;
+  const totalPromptTokens = totalInput + totalCacheRead + totalCacheWrite;
+  const cacheHitPercent = totalPromptTokens > 0 ? Math.round((totalCacheRead / totalPromptTokens) * 100) : 0;
   const totalCost = stats?.cost ?? 0;
 
   const ctxTokens = stats?.contextUsage?.tokens ?? null;
@@ -81,7 +83,10 @@ export const SessionStatsBar: React.FC<SessionStatsBarProps> = ({ stats, speed, 
 
           {/* Session Avg Prefill Speed */}
           {speed.avgPrefillTokPerSec !== null && (
-            <span className="pi-stat-chip" title="Session average prefill (prompt processing) speed">
+            <span
+              className="pi-stat-chip"
+              title="Session average effective prefill speed (uncached prompt tokens ÷ TTFT, excludes cacheRead hits)"
+            >
               <Gauge size={11} />
               <span>{formatSpeed(speed.avgPrefillTokPerSec)} prefill</span>
             </span>
@@ -112,6 +117,11 @@ export const SessionStatsBar: React.FC<SessionStatsBarProps> = ({ stats, speed, 
               <span className="pi-hint">Prompt Cache (R / W)</span>
               <div className="pi-stats-val">
                 {formatCompactTokens(totalCacheRead)} / {formatCompactTokens(totalCacheWrite)}
+                {totalCacheRead > 0 && (
+                  <span className="pi-hint" style={{ marginLeft: 5 }}>
+                    ({cacheHitPercent}% hit)
+                  </span>
+                )}
               </div>
             </div>
 
