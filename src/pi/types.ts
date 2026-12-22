@@ -462,12 +462,33 @@ export interface ProviderAuthStatus {
   name: string;
   envVar?: string;
   supportsOAuth: boolean;
-  category: 'major' | 'cloud' | 'aggregator' | 'open-weights' | 'custom';
+  category: 'major' | 'custom';
   status: 'api_key' | 'oauth' | 'command' | 'env' | 'custom_model' | 'none';
   maskedKey?: string;
   commandPreview?: string;
   envConfigured: boolean;
   extraEnv?: Record<string, string>;
+}
+
+export interface CustomProviderModelConfig {
+  id: string;
+  name?: string;
+  reasoning?: boolean;
+  vision?: boolean;
+  contextWindow?: number;
+  maxTokens?: number;
+}
+
+export interface CustomProviderConfig {
+  id: string;
+  name?: string;
+  baseUrl: string;
+  api: 'openai-completions' | 'openai-responses' | 'anthropic-messages' | 'google-generative-ai';
+  apiKey?: string;
+  maskedApiKey?: string;
+  authHeader?: boolean;
+  headers?: Record<string, string>;
+  models: CustomProviderModelConfig[];
 }
 
 export interface PiMcpServerConfig {
@@ -524,6 +545,7 @@ export interface PiConfigSnapshot {
   globalSettings: PiSettingsData;
   projectSettings: PiSettingsData;
   providers: ProviderAuthStatus[];
+  customProviders: CustomProviderConfig[];
   modelsJson: Record<string, unknown>;
   globalMcp: { mcpServers?: Record<string, PiMcpServerConfig>; autoEnableCodemode?: boolean };
   projectMcp: { mcpServers?: Record<string, PiMcpServerConfig>; autoEnableCodemode?: boolean };

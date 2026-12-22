@@ -32,7 +32,7 @@ The installer downloads the latest prebuilt `.vsix` from GitHub Releases when av
   - Live `/` autocomplete for extension commands, `/skill:...` skills, and prompt templates via `get_commands`.
   - Full RPC Extension UI subprotocol support: interactive `select`, `confirm`, `input`, and `editor` cards rendered right in chat (with native VS Code QuickPick/dialog fallback for `@pi`), plus `notify`, `setStatus`, `setWidget`, `setTitle`, and `set_editor_text`.
 - **Complete Built-in Pi Settings & Management Center**:
-  - **Providers & Auth**: 35+ built-in providers + custom providers, API key / `!command` secret-manager storage, one-click OAuth login terminal flow, env var detection.
+  - **Providers & Auth**: Focused list of major providers (Anthropic, OpenAI, OpenAI Codex, Google Gemini, GitHub Copilot, OpenRouter, OpenCode, Radius) plus first-class **Custom OpenAI-Compatible API** provider management (`models.json`) for Ollama, vLLM, LM Studio, LiteLLM, or any OpenAI-format endpoint, with API key / `!command` storage and one-click OAuth login.
   - **Models & Custom Endpoints**: Default model/thinking/cache-warming settings + visual & JSON editor for `models.json` (Ollama, vLLM, LiteLLM, Azure Foundry, custom gateways).
   - **Rules & System Prompts**: Edit Global (`~/.pi/agent/AGENTS.md`, `APPEND_SYSTEM.md`, `SYSTEM.md`) and Project (`AGENTS.md`, `.pi/APPEND_SYSTEM.md`, `.pi/SYSTEM.md`) directly in-panel or open in VS Code editor.
   - **Extensions & Packages**: Toggle built-in extensions (`mcp`, `codemode`, `tool-search`, `llama.cpp`), install/remove/update npm/git/local Pi packages, browse & scaffold local extensions, skills, and prompt templates.

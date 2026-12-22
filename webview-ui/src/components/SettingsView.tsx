@@ -3,6 +3,7 @@ import {
   ExternalLink,
   KeyRound,
   LogIn,
+  Pencil,
   Plus,
   RefreshCw,
   Save,
@@ -10,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  CustomProviderConfig,
   PiConfigSnapshot,
   PiMcpServerConfig,
   PiModel,
@@ -36,18 +38,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   cliOutputs,
 }) => {
   const [tab, setTab] = useState<SettingsTab>((initialTab as SettingsTab) || 'providers');
-  const [providerFilter, setProviderFilter] = useState('');
   const [editingProvider, setEditingProvider] = useState<string | null>(null);
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [extraEnvInput, setExtraEnvInput] = useState('');
 
-  // Models.json raw editor & quick custom provider form
-  const [modelsJsonText, setModelsJsonText] = useState('');
+  // Custom OpenAI-compatible provider form (lives in Providers tab)
+  const [showCustomForm, setShowCustomForm] = useState(false);
   const [customProvId, setCustomProvId] = useState('');
-  const [customProvUrl, setCustomProvUrl] = useState('http://localhost:11434/v1');
-  const [customProvApi, setCustomProvApi] = useState('openai-completions');
-  const [customProvKey, setCustomProvKey] = useState('ollama');
-  const [customModelId, setCustomModelId] = useState('');
+  const [customProvName, setCustomProvName] = useState('');
+  const [customProvUrl, setCustomProvUrl] = useState('');
+  const [customProvApi, setCustomProvApi] = useState<CustomProviderConfig['api']>('openai-completions');
+  const [customProvKey, setCustomProvKey] = useState('');
+  const [customProvAuthHeader, setCustomProvAuthHeader] = useState(false);
+  const [customProvHeaders, setCustomProvHeaders] = useState('');
+  const [customModelsText, setCustomModelsText] = useState('');
+  const [customCtxWindow, setCustomCtxWindow] = useState('128000');
+  const [customMaxTokens, setCustomMaxTokens] = useState('16384');
+  const [customReasoning, setCustomReasoning] = useState(false);
+  const [customVision, setCustomVision] = useState(false);
+
+  // Models.json raw editor (Models tab)
+  const [modelsJsonText, setModelsJsonText] = useState('');
 
   // Rules editor
   const [selectedRuleId, setSelectedRuleId] = useState('global-agents');
@@ -103,13 +114,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     );
   }
 
-  const filteredProviders = config.providers.filter(
-    (p) =>
-      p.name.toLowerCase().includes(providerFilter.toLowerCase()) ||
-      p.id.toLowerCase().includes(providerFilter.toLowerCase()),
-  );
+  const configuredProvidersCount =
+    config.providers.filter((p) => p.status !== 'none').length + (config.customProviders?.length ?? 0);
 
-  const configuredProvidersCount = config.providers.filter((p) => p.status !== 'none').length;
+  const resetCustomForm = () => {
+    setCustomProvId('');
+    setCustomProvName('');
+    setCustomProvUrl('');
+    setCustomProvApi('openai-completions');
+    setCustomProvKey('');
+    setCustomProvAuthHeader(false);
+    setCustomProvHeaders('');
+    setCustomModelsText('');
+    setCustomCtxWindow('128000');
+    setCustomMaxTokens('16384');
+    setCustomReasoning(false);
+    setCustomVision(false);
+  };
+
+  const openEditCustomProvider = (cp: CustomProviderConfig) => {
+    setCustomProvId(cp.id);
+    setCustomProvName(cp.name ?? '');
+    setCustomProvUrl(cp.baseUrl);
+    setCustomProvApi(cp.api);
+    setCustomProvKey('');
+    setCustomProvAuthHeader(Boolean(cp.authHeader));
+    setCustomProvHeaders(
+      cp.headers
+        ? Object.entries(cp.headers)
+            .map(([k, v]) => `${k}: ${v}`)
+            .join('\n')
+        : '',
+    );
+    setCustomModelsText(cp.models.map((m) => m.id).join(', '));
+    setCustomCtxWindow(String(cp.models[0]?.contextWindow ?? 128000));
+    setCustomMaxTokens(String(cp.models[0]?.maxTokens ?? 16384));
+    setCustomReasoning(Boolean(cp.models[0]?.reasoning));
+    setCustomVision(Boolean(cp.models[0]?.vision));
+    setShowCustomForm(true);
+  };
 
   const saveKeyForProvider = (providerId: string) => {
     if (!apiKeyInput.trim()) return;
@@ -129,33 +172,52 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setExtraEnvInput('');
   };
 
-  const addCustomProviderToModelsJson = () => {
-    if (!customProvId.trim() || !customProvUrl.trim()) return;
-    const base = { ...(config.modelsJson || {}) } as Record<string, unknown>;
-    const providers = { ...((base.providers as Record<string, Record<string, unknown>>) || {}) };
-    const existing = providers[customProvId.trim()] || {};
-    const nextModels = Array.isArray(existing.models) ? [...existing.models] : [];
-    if (customModelId.trim()) {
-      nextModels.push({
-        id: customModelId.trim(),
-        name: customModelId.trim(),
-        reasoning: false,
-        input: ['text'],
-        contextWindow: 128000,
-        maxTokens: 16384,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      });
+  const saveCustomOpenAiProvider = (reload: boolean) => {
+    const id = customProvId.trim();
+    const baseUrl = customProvUrl.trim();
+    const modelIds = customModelsText
+      .split(/[,\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!id || !baseUrl || modelIds.length === 0) return;
+
+    let headers: Record<string, string> | undefined;
+    if (customProvHeaders.trim()) {
+      headers = {};
+      for (const line of customProvHeaders.split('\n')) {
+        const idx = line.indexOf(':');
+        if (idx > 0) {
+          headers[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+        }
+      }
     }
-    providers[customProvId.trim()] = {
-      ...existing,
-      baseUrl: customProvUrl.trim(),
-      api: customProvApi,
-      ...(customProvKey.trim() ? { apiKey: customProvKey.trim() } : {}),
-      ...(nextModels.length ? { models: nextModels } : {}),
-    };
-    const nextDoc = { ...base, providers };
-    postToHost({ type: 'saveModelsJson', modelsJson: nextDoc });
-    setCustomModelId('');
+
+    const ctxWin = Number(customCtxWindow) || 128000;
+    const maxTok = Number(customMaxTokens) || 16384;
+
+    postToHost({
+      type: 'saveCustomProvider',
+      reload,
+      provider: {
+        id,
+        name: customProvName.trim() || undefined,
+        baseUrl,
+        api: customProvApi,
+        apiKey: customProvKey.trim() || undefined,
+        authHeader: customProvAuthHeader,
+        headers,
+        models: modelIds.map((mId) => ({
+          id: mId,
+          name: mId,
+          reasoning: customReasoning,
+          vision: customVision,
+          contextWindow: ctxWin,
+          maxTokens: maxTok,
+        })),
+      },
+    });
+    setShowCustomForm(false);
+    resetCustomForm();
   };
 
   const addMcpServer = () => {
@@ -214,10 +276,260 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="pi-card">
               <div className="pi-card-header">
                 <div>
-                  <h3 className="pi-card-title">AI Providers &amp; Authentication</h3>
+                  <h3 className="pi-card-title">Custom OpenAI-Compatible Providers</h3>
                   <p className="pi-card-sub">
-                    Stored in <code>{config.agentDir}/auth.json</code> (100% shared with Pi CLI). Supports API keys,
-                    OAuth subscriptions, environment variables, and <code>!command</code> secret-manager lookups.
+                    Connect any OpenAI-format API (Ollama, vLLM, LM Studio, LiteLLM, DeepSeek, Groq, Together, or
+                    self-hosted gateways). Saved in <code>{config.agentDir}/models.json</code>.
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: 5 }}>
+                  <button
+                    type="button"
+                    className="pi-btn primary"
+                    onClick={() => {
+                      if (showCustomForm) {
+                        setShowCustomForm(false);
+                        resetCustomForm();
+                      } else {
+                        resetCustomForm();
+                        setShowCustomForm(true);
+                      }
+                    }}
+                  >
+                    <Plus size={12} />
+                    {showCustomForm ? 'Close' : 'Add Custom API'}
+                  </button>
+                </div>
+              </div>
+
+              {showCustomForm && (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                    paddingTop: 8,
+                    borderTop: '1px solid var(--pi-border)',
+                  }}
+                >
+                  <div className="pi-grid-2">
+                    <div className="pi-field">
+                      <label className="pi-label">Provider ID *</label>
+                      <input
+                        className="pi-input"
+                        value={customProvId}
+                        onChange={(e) => setCustomProvId(e.target.value)}
+                        placeholder="e.g. my-openai, ollama, litellm"
+                      />
+                    </div>
+                    <div className="pi-field">
+                      <label className="pi-label">Display Name (optional)</label>
+                      <input
+                        className="pi-input"
+                        value={customProvName}
+                        onChange={(e) => setCustomProvName(e.target.value)}
+                        placeholder="e.g. Company OpenAI Proxy"
+                      />
+                    </div>
+                    <div className="pi-field">
+                      <label className="pi-label">Base URL *</label>
+                      <input
+                        className="pi-input"
+                        value={customProvUrl}
+                        onChange={(e) => setCustomProvUrl(e.target.value)}
+                        placeholder="https://api.example.com/v1 or http://localhost:11434/v1"
+                      />
+                    </div>
+                    <div className="pi-field">
+                      <label className="pi-label">API Format</label>
+                      <select
+                        className="pi-select"
+                        value={customProvApi}
+                        onChange={(e) => setCustomProvApi(e.target.value as CustomProviderConfig['api'])}
+                      >
+                        <option value="openai-completions">OpenAI Chat Completions (standard /v1)</option>
+                        <option value="openai-responses">OpenAI Responses API</option>
+                        <option value="anthropic-messages">Anthropic Messages API</option>
+                        <option value="google-generative-ai">Google Generative AI API</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="pi-field">
+                    <label className="pi-label">API Key (literal key, $ENV_VAR, or !command)</label>
+                    <input
+                      className="pi-input"
+                      type="password"
+                      value={customProvKey}
+                      onChange={(e) => setCustomProvKey(e.target.value)}
+                      placeholder="sk-... or $MY_API_KEY (leave blank to keep existing key when editing)"
+                    />
+                  </div>
+
+                  <div className="pi-field">
+                    <label className="pi-label">Model IDs * (comma or newline separated)</label>
+                    <textarea
+                      className="pi-textarea"
+                      rows={2}
+                      value={customModelsText}
+                      onChange={(e) => setCustomModelsText(e.target.value)}
+                      placeholder="gpt-4o, qwen3-coder:32b, deepseek-chat"
+                    />
+                  </div>
+
+                  <div className="pi-grid-2">
+                    <div className="pi-field">
+                      <label className="pi-label">Context Window (tokens)</label>
+                      <input
+                        className="pi-input"
+                        type="number"
+                        value={customCtxWindow}
+                        onChange={(e) => setCustomCtxWindow(e.target.value)}
+                      />
+                    </div>
+                    <div className="pi-field">
+                      <label className="pi-label">Max Output Tokens</label>
+                      <input
+                        className="pi-input"
+                        type="number"
+                        value={customMaxTokens}
+                        onChange={(e) => setCustomMaxTokens(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={customReasoning}
+                        onChange={(e) => setCustomReasoning(e.target.checked)}
+                      />
+                      Reasoning / Thinking
+                    </label>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={customVision}
+                        onChange={(e) => setCustomVision(e.target.checked)}
+                      />
+                      Image Input (Vision)
+                    </label>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={customProvAuthHeader}
+                        onChange={(e) => setCustomProvAuthHeader(e.target.checked)}
+                      />
+                      Force Authorization: Bearer header
+                    </label>
+                  </div>
+
+                  <div className="pi-field">
+                    <label className="pi-label">Custom Headers (optional, Header-Name: value per line)</label>
+                    <textarea
+                      className="pi-textarea"
+                      rows={2}
+                      value={customProvHeaders}
+                      onChange={(e) => setCustomProvHeaders(e.target.value)}
+                      placeholder="X-Custom-Header: value"
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="pi-btn"
+                      onClick={() => {
+                        setShowCustomForm(false);
+                        resetCustomForm();
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="pi-btn primary"
+                      disabled={!customProvId.trim() || !customProvUrl.trim() || !customModelsText.trim()}
+                      onClick={() => saveCustomOpenAiProvider(true)}
+                    >
+                      <Save size={12} />
+                      Save &amp; Reload Pi
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(config.customProviders ?? []).length === 0 && !showCustomForm ? (
+                <div className="pi-hint">
+                  No custom OpenAI-compatible providers added yet. Click <strong>Add Custom API</strong> to connect any
+                  OpenAI-format endpoint.
+                </div>
+              ) : (
+                (config.customProviders ?? []).map((cp) => (
+                  <div
+                    key={cp.id}
+                    style={{
+                      paddingTop: 8,
+                      borderTop: '1px solid var(--pi-border)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <div className="pi-card-header">
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span className="pi-card-title">{cp.name || cp.id}</span>
+                          <span className="pi-hint">({cp.id})</span>
+                          <span className="pi-tag">{cp.api}</span>
+                          {cp.maskedApiKey && <span className="pi-tag ok">Key {cp.maskedApiKey}</span>}
+                        </div>
+                        <div className="pi-hint" style={{ marginTop: 2 }}>
+                          <code>{cp.baseUrl}</code>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          className="pi-btn"
+                          onClick={() => openEditCustomProvider(cp)}
+                          title="Edit custom provider"
+                        >
+                          <Pencil size={12} />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="pi-btn danger"
+                          onClick={() => postToHost({ type: 'removeCustomProvider', providerId: cp.id })}
+                          title="Remove custom provider from models.json"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </div>
+                    {cp.models.length > 0 && (
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 2 }}>
+                        {cp.models.map((m) => (
+                          <span key={m.id} className="pi-tag muted">
+                            {m.id}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="pi-card">
+              <div className="pi-card-header">
+                <div>
+                  <h3 className="pi-card-title">Major Built-In Providers</h3>
+                  <p className="pi-card-sub">
+                    Credentials stored in <code>{config.agentDir}/auth.json</code> (shared with Pi CLI). Supports API
+                    keys, OAuth sign-in, env vars, and <code>!command</code> lookups.
                   </p>
                 </div>
                 <button
@@ -230,21 +542,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Reload Pi
                 </button>
               </div>
-              <input
-                className="pi-input"
-                value={providerFilter}
-                onChange={(e) => setProviderFilter(e.target.value)}
-                placeholder="Filter providers (e.g. anthropic, openai, google, openrouter, bedrock)..."
-              />
             </div>
 
-            {filteredProviders.map((prov) => {
+            {config.providers.map((prov) => {
               const isEditing = editingProvider === prov.id;
               return (
                 <div key={prov.id} className="pi-card">
                   <div className="pi-card-header">
                     <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span className="pi-card-title">{prov.name}</span>
                         <span className="pi-hint">({prov.id})</span>
                         {prov.status === 'api_key' && <span className="pi-tag ok">API Key {prov.maskedKey}</span>}
@@ -318,7 +624,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         rows={2}
                         value={extraEnvInput}
                         onChange={(e) => setExtraEnvInput(e.target.value)}
-                        placeholder="Optional provider env vars (KEY=VALUE per line, e.g. CLOUDFLARE_ACCOUNT_ID=...)"
+                        placeholder="Optional provider env vars (KEY=VALUE per line)"
                       />
                       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
                         <button type="button" className="pi-btn" onClick={() => setEditingProvider(null)}>
@@ -467,80 +773,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             <div className="pi-card">
-              <h3 className="pi-card-title">Add Custom OpenAI / Anthropic / Local Endpoint</h3>
-              <p className="pi-card-sub">
-                Quickly configure Ollama, vLLM, LM Studio, LiteLLM, Azure Foundry, or custom proxies in{' '}
-                <code>models.json</code>.
-              </p>
-              <div className="pi-grid-2">
-                <div className="pi-field">
-                  <label className="pi-label">Provider ID</label>
-                  <input
-                    className="pi-input"
-                    value={customProvId}
-                    onChange={(e) => setCustomProvId(e.target.value)}
-                    placeholder="e.g. ollama, local-vllm"
-                  />
-                </div>
-                <div className="pi-field">
-                  <label className="pi-label">API Protocol</label>
-                  <select
-                    className="pi-select"
-                    value={customProvApi}
-                    onChange={(e) => setCustomProvApi(e.target.value)}
-                  >
-                    <option value="openai-completions">openai-completions</option>
-                    <option value="openai-responses">openai-responses</option>
-                    <option value="anthropic-messages">anthropic-messages</option>
-                    <option value="google-generative-ai">google-generative-ai</option>
-                  </select>
-                </div>
-                <div className="pi-field">
-                  <label className="pi-label">Base URL</label>
-                  <input
-                    className="pi-input"
-                    value={customProvUrl}
-                    onChange={(e) => setCustomProvUrl(e.target.value)}
-                    placeholder="http://localhost:11434/v1"
-                  />
-                </div>
-                <div className="pi-field">
-                  <label className="pi-label">API Key / $ENV_VAR / !cmd</label>
-                  <input
-                    className="pi-input"
-                    value={customProvKey}
-                    onChange={(e) => setCustomProvKey(e.target.value)}
-                    placeholder="ollama or $MY_PROXY_KEY"
-                  />
-                </div>
-              </div>
-              <div className="pi-field">
-                <label className="pi-label">Model ID</label>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input
-                    className="pi-input"
-                    value={customModelId}
-                    onChange={(e) => setCustomModelId(e.target.value)}
-                    placeholder="e.g. qwen3-coder:32b"
-                  />
-                  <button
-                    type="button"
-                    className="pi-btn primary"
-                    disabled={!customProvId.trim() || !customProvUrl.trim()}
-                    onClick={addCustomProviderToModelsJson}
-                  >
-                    <Plus size={12} />
-                    Add
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="pi-card">
               <div className="pi-card-header">
                 <div>
                   <h3 className="pi-card-title">Advanced models.json Editor</h3>
-                  <p className="pi-card-sub">Full control over custom models, modelOverrides, headers, and compat.</p>
+                  <p className="pi-card-sub">
+                    Full control over custom OpenAI-compatible providers, modelOverrides, headers, and compat.
+                  </p>
                 </div>
                 <button
                   type="button"

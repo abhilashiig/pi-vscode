@@ -1,5 +1,6 @@
 import {
   AgentMessage,
+  CustomProviderConfig,
   ExtensionUiDialogRequest,
   ExtensionUiFireAndForgetRequest,
   ExtensionUiResponse,
@@ -95,6 +96,8 @@ export type WebviewToHostMessage =
   | { type: 'updatePiSettings'; scope: 'global' | 'project'; patch: Partial<PiSettingsData> }
   | { type: 'toggleBuiltinExtension'; name: string; enabled: boolean; scope: 'global' | 'project' }
   | { type: 'saveModelsJson'; modelsJson: Record<string, unknown> }
+  | { type: 'saveCustomProvider'; provider: CustomProviderConfig; reload?: boolean }
+  | { type: 'removeCustomProvider'; providerId: string }
   | { type: 'saveMcpServer'; scope: 'global' | 'project'; name: string; config: PiMcpServerConfig }
   | { type: 'removeMcpServer'; scope: 'global' | 'project'; name: string }
   | { type: 'mcpLogin'; serverName: string }

@@ -86,4 +86,42 @@ describe('PiConfigService', () => {
     expect(updated.rules.find((r) => r.id === 'global-agents')?.content).toContain('Always write tests.');
     expect(updated.globalMcp.mcpServers?.filesystem?.command).toBe('npx');
   });
+
+  it('saves, edits (preserving apiKey), and removes custom OpenAI-compatible providers in models.json', () => {
+    service.saveCustomProvider({
+      id: 'my-openai',
+      name: 'My OpenAI Proxy',
+      baseUrl: 'https://proxy.example.com/v1',
+      api: 'openai-completions',
+      apiKey: 'sk-custom-secret-1234',
+      authHeader: true,
+      models: [
+        { id: 'qwen3-coder', reasoning: true, vision: false, contextWindow: 131072, maxTokens: 16384 },
+        { id: 'llama-3.3-70b', reasoning: false, vision: true, contextWindow: 128000, maxTokens: 8192 },
+      ],
+    });
+
+    let snap = service.getSnapshot();
+    expect(snap.customProviders).toHaveLength(1);
+    expect(snap.customProviders[0].id).toBe('my-openai');
+    expect(snap.customProviders[0].maskedApiKey).toBe('sk-c••••••1234');
+    expect(snap.customProviders[0].models.map((m) => m.id)).toEqual(['qwen3-coder', 'llama-3.3-70b']);
+
+    // Edit without re-entering apiKey -> preserves existing key
+    service.saveCustomProvider({
+      id: 'my-openai',
+      name: 'My OpenAI Proxy Updated',
+      baseUrl: 'https://proxy.example.com/v1',
+      api: 'openai-completions',
+      models: [{ id: 'qwen3-coder', reasoning: true, vision: false, contextWindow: 131072, maxTokens: 16384 }],
+    });
+
+    snap = service.getSnapshot();
+    expect(snap.customProviders[0].name).toBe('My OpenAI Proxy Updated');
+    expect(snap.customProviders[0].maskedApiKey).toBe('sk-c••••••1234');
+
+    service.removeCustomProvider('my-openai');
+    snap = service.getSnapshot();
+    expect(snap.customProviders).toHaveLength(0);
+  });
 });

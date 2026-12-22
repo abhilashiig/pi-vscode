@@ -758,6 +758,38 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
           return;
         }
 
+        case 'saveCustomProvider': {
+          this.deps.configService.saveCustomProvider(msg.provider);
+          this.broadcast({ type: 'configUpdate', config: this.deps.configService.getSnapshot() });
+          if (msg.reload) {
+            await this.deps.restartRuntime();
+            await this.syncAll();
+            this.broadcast({
+              type: 'toast',
+              level: 'info',
+              message: `Saved custom provider "${msg.provider.id}" and reloaded Pi models.`,
+            });
+          } else {
+            this.broadcast({
+              type: 'toast',
+              level: 'info',
+              message: `Saved custom provider "${msg.provider.id}". Reload Pi to use its models.`,
+            });
+          }
+          return;
+        }
+
+        case 'removeCustomProvider': {
+          this.deps.configService.removeCustomProvider(msg.providerId);
+          this.broadcast({ type: 'configUpdate', config: this.deps.configService.getSnapshot() });
+          this.broadcast({
+            type: 'toast',
+            level: 'info',
+            message: `Removed custom provider "${msg.providerId}".`,
+          });
+          return;
+        }
+
         case 'saveMcpServer': {
           this.deps.configService.saveMcpServer(msg.scope, msg.name, msg.config);
           this.broadcast({ type: 'configUpdate', config: this.deps.configService.getSnapshot() });

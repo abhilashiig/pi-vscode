@@ -2,6 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import {
+  CustomProviderConfig,
+  CustomProviderModelConfig,
   PiConfigSnapshot,
   PiLocalResource,
   PiMcpServerConfig,
@@ -25,31 +27,9 @@ export const KNOWN_PROVIDERS: ProviderDefinition[] = [
   { id: 'openai-codex', name: 'OpenAI Codex (ChatGPT)', envVar: undefined, supportsOAuth: true, category: 'major' },
   { id: 'google', name: 'Google Gemini', envVar: 'GEMINI_API_KEY', supportsOAuth: true, category: 'major' },
   { id: 'github-copilot', name: 'GitHub Copilot', envVar: 'COPILOT_GITHUB_TOKEN', supportsOAuth: true, category: 'major' },
-  { id: 'radius', name: 'Radius (Earendil)', envVar: 'RADIUS_API_KEY', supportsOAuth: true, category: 'aggregator' },
-  { id: 'openrouter', name: 'OpenRouter', envVar: 'OPENROUTER_API_KEY', supportsOAuth: false, category: 'aggregator' },
-  { id: 'deepseek', name: 'DeepSeek', envVar: 'DEEPSEEK_API_KEY', supportsOAuth: false, category: 'major' },
-  { id: 'xai', name: 'xAI (Grok)', envVar: 'XAI_API_KEY', supportsOAuth: false, category: 'major' },
-  { id: 'mistral', name: 'Mistral', envVar: 'MISTRAL_API_KEY', supportsOAuth: false, category: 'major' },
-  { id: 'groq', name: 'Groq', envVar: 'GROQ_API_KEY', supportsOAuth: false, category: 'open-weights' },
-  { id: 'cerebras', name: 'Cerebras', envVar: 'CEREBRAS_API_KEY', supportsOAuth: false, category: 'open-weights' },
-  { id: 'fireworks', name: 'Fireworks AI', envVar: 'FIREWORKS_API_KEY', supportsOAuth: false, category: 'open-weights' },
-  { id: 'together', name: 'Together AI', envVar: 'TOGETHER_API_KEY', supportsOAuth: false, category: 'open-weights' },
-  { id: 'nvidia', name: 'NVIDIA NIM', envVar: 'NVIDIA_API_KEY', supportsOAuth: false, category: 'open-weights' },
-  { id: 'vercel-ai-gateway', name: 'Vercel AI Gateway', envVar: 'AI_GATEWAY_API_KEY', supportsOAuth: false, category: 'aggregator' },
-  { id: 'azure', name: 'Azure OpenAI / Foundry', envVar: 'AZURE_OPENAI_API_KEY', supportsOAuth: false, category: 'cloud' },
-  { id: 'amazon-bedrock', name: 'Amazon Bedrock', envVar: 'AWS_BEARER_TOKEN_BEDROCK', supportsOAuth: false, category: 'cloud' },
-  { id: 'google-vertex', name: 'Google Vertex AI', envVar: 'GOOGLE_CLOUD_API_KEY', supportsOAuth: false, category: 'cloud' },
-  { id: 'cloudflare-ai-gateway', name: 'Cloudflare AI Gateway', envVar: 'CLOUDFLARE_API_KEY', supportsOAuth: false, category: 'cloud' },
-  { id: 'cloudflare-workers-ai', name: 'Cloudflare Workers AI', envVar: 'CLOUDFLARE_API_KEY', supportsOAuth: false, category: 'cloud' },
-  { id: 'huggingface', name: 'Hugging Face', envVar: 'HF_TOKEN', supportsOAuth: false, category: 'open-weights' },
-  { id: 'baseten', name: 'Baseten', envVar: 'BASETEN_API_KEY', supportsOAuth: false, category: 'open-weights' },
-  { id: 'moonshot', name: 'Moonshot AI', envVar: 'MOONSHOT_API_KEY', supportsOAuth: false, category: 'open-weights' },
-  { id: 'kimi', name: 'Kimi For Coding', envVar: 'KIMI_API_KEY', supportsOAuth: false, category: 'open-weights' },
-  { id: 'minimax', name: 'MiniMax', envVar: 'MINIMAX_API_KEY', supportsOAuth: false, category: 'open-weights' },
-  { id: 'zai', name: 'ZAI Coding Plan', envVar: 'ZAI_API_KEY', supportsOAuth: false, category: 'open-weights' },
-  { id: 'opencode', name: 'OpenCode Zen / Go', envVar: 'OPENCODE_API_KEY', supportsOAuth: false, category: 'aggregator' },
-  { id: 'meta', name: 'Meta', envVar: 'META_API_KEY', supportsOAuth: false, category: 'open-weights' },
-  { id: 'xiaomi', name: 'Xiaomi MiMo', envVar: 'XIAOMI_API_KEY', supportsOAuth: false, category: 'open-weights' },
+  { id: 'openrouter', name: 'OpenRouter', envVar: 'OPENROUTER_API_KEY', supportsOAuth: false, category: 'major' },
+  { id: 'opencode', name: 'OpenCode Zen / Go', envVar: 'OPENCODE_API_KEY', supportsOAuth: false, category: 'major' },
+  { id: 'radius', name: 'Radius (Earendil)', envVar: 'RADIUS_API_KEY', supportsOAuth: true, category: 'major' },
 ];
 
 export const BUILTIN_EXTENSIONS = [
@@ -172,6 +152,7 @@ export class PiConfigService {
       globalSettings,
       projectSettings,
       providers: this.getProviderStatuses(modelsJson),
+      customProviders: this.getCustomProviders(modelsJson),
       modelsJson,
       globalMcp,
       projectMcp,
@@ -262,23 +243,165 @@ export class PiConfigService {
       results.push(buildStatus(def));
     }
 
-    // Add any custom providers from models.json or auth.json not in KNOWN_PROVIDERS
-    for (const customId of new Set([...Object.keys(customProviders), ...Object.keys(auth)])) {
-      if (seen.has(customId)) {
+    // Include any extra credentials already configured in auth.json (not duplicated from custom models.json)
+    for (const authId of Object.keys(auth)) {
+      if (seen.has(authId) || customProviders[authId]) {
         continue;
       }
-      const pConf = customProviders[customId];
       results.push(
         buildStatus({
-          id: customId,
-          name: (typeof pConf?.name === 'string' && pConf.name) || customId,
-          supportsOAuth: pConf?.oauth === 'radius',
+          id: authId,
+          name: authId,
+          supportsOAuth: false,
           category: 'custom',
         }),
       );
     }
 
     return results;
+  }
+
+  getCustomProviders(modelsJson?: Record<string, unknown>): CustomProviderConfig[] {
+    const models = modelsJson ?? readJsonFile<Record<string, unknown>>(this.getModelsPath(), {});
+    const providersObj = (models.providers as Record<string, Record<string, unknown>> | undefined) ?? {};
+    const list: CustomProviderConfig[] = [];
+
+    for (const [id, entry] of Object.entries(providersObj)) {
+      if (!entry || typeof entry !== 'object') {
+        continue;
+      }
+      const rawModels = Array.isArray(entry.models) ? entry.models : [];
+      const parsedModels: CustomProviderModelConfig[] = rawModels
+        .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object' && typeof (m as Record<string, unknown>).id === 'string'))
+        .map((m) => ({
+          id: String(m.id),
+          name: typeof m.name === 'string' ? m.name : undefined,
+          reasoning: Boolean(m.reasoning),
+          vision: Array.isArray(m.input) && m.input.includes('image'),
+          contextWindow: typeof m.contextWindow === 'number' ? m.contextWindow : 128000,
+          maxTokens: typeof m.maxTokens === 'number' ? m.maxTokens : 16384,
+        }));
+
+      const rawApiKey = typeof entry.apiKey === 'string' ? entry.apiKey : undefined;
+      let maskedApiKey: string | undefined;
+      if (rawApiKey) {
+        maskedApiKey =
+          rawApiKey.startsWith('$') || rawApiKey.startsWith('!') ? rawApiKey : maskSecret(rawApiKey);
+      }
+
+      const apiVal =
+        entry.api === 'openai-responses' ||
+        entry.api === 'anthropic-messages' ||
+        entry.api === 'google-generative-ai'
+          ? entry.api
+          : 'openai-completions';
+
+      list.push({
+        id,
+        name: typeof entry.name === 'string' ? entry.name : undefined,
+        baseUrl: typeof entry.baseUrl === 'string' ? entry.baseUrl : '',
+        api: apiVal,
+        maskedApiKey,
+        authHeader: Boolean(entry.authHeader),
+        headers:
+          entry.headers && typeof entry.headers === 'object'
+            ? (entry.headers as Record<string, string>)
+            : undefined,
+        models: parsedModels,
+      });
+    }
+
+    return list;
+  }
+
+  saveCustomProvider(provider: CustomProviderConfig): void {
+    const cleanId = provider.id.trim();
+    const cleanBaseUrl = provider.baseUrl.trim();
+    if (!cleanId) {
+      throw new Error('Custom provider ID is required.');
+    }
+    if (!cleanBaseUrl) {
+      throw new Error('Base URL is required (e.g. https://api.example.com/v1).');
+    }
+
+    const existingDoc = readJsonFile<Record<string, unknown>>(this.getModelsPath(), {});
+    const providers = { ...((existingDoc.providers as Record<string, Record<string, unknown>>) ?? {}) };
+    const prev = (providers[cleanId] as Record<string, unknown> | undefined) ?? {};
+
+    // Preserve existing apiKey if the user edited the provider and left apiKey blank
+    const resolvedApiKey =
+      provider.apiKey && provider.apiKey.trim()
+        ? provider.apiKey.trim()
+        : typeof prev.apiKey === 'string' && prev.apiKey.trim()
+          ? prev.apiKey
+          : undefined;
+
+    const existingModelsById = new Map<string, Record<string, unknown>>();
+    if (Array.isArray(prev.models)) {
+      for (const m of prev.models) {
+        if (m && typeof m === 'object' && typeof (m as Record<string, unknown>).id === 'string') {
+          existingModelsById.set(String((m as Record<string, unknown>).id), m as Record<string, unknown>);
+        }
+      }
+    }
+
+    const formattedModels = provider.models
+      .filter((m) => m.id.trim().length > 0)
+      .map((m) => {
+        const modelId = m.id.trim();
+        const prevModel = existingModelsById.get(modelId) ?? {};
+        return {
+          ...prevModel,
+          id: modelId,
+          name: m.name?.trim() || modelId,
+          reasoning: Boolean(m.reasoning),
+          input: m.vision ? ['text', 'image'] : ['text'],
+          contextWindow: m.contextWindow && m.contextWindow > 0 ? m.contextWindow : 128000,
+          maxTokens: m.maxTokens && m.maxTokens > 0 ? m.maxTokens : 16384,
+          cost: prevModel.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        };
+      });
+
+    const nextEntry: Record<string, unknown> = {
+      ...prev,
+      baseUrl: cleanBaseUrl,
+      api: provider.api || 'openai-completions',
+      models: formattedModels,
+    };
+
+    if (provider.name?.trim()) {
+      nextEntry.name = provider.name.trim();
+    } else {
+      delete nextEntry.name;
+    }
+
+    if (resolvedApiKey) {
+      nextEntry.apiKey = resolvedApiKey;
+    } else {
+      delete nextEntry.apiKey;
+    }
+
+    if (provider.authHeader) {
+      nextEntry.authHeader = true;
+    } else {
+      delete nextEntry.authHeader;
+    }
+
+    if (provider.headers && Object.keys(provider.headers).length > 0) {
+      nextEntry.headers = provider.headers;
+    } else {
+      delete nextEntry.headers;
+    }
+
+    providers[cleanId] = nextEntry;
+    this.saveModelsJson({ ...existingDoc, providers });
+  }
+
+  removeCustomProvider(providerId: string): void {
+    const existingDoc = readJsonFile<Record<string, unknown>>(this.getModelsPath(), {});
+    const providers = { ...((existingDoc.providers as Record<string, unknown>) ?? {}) };
+    delete providers[providerId];
+    this.saveModelsJson({ ...existingDoc, providers });
   }
 
   saveProviderApiKey(providerId: string, keyOrCommand: string, extraEnv?: Record<string, string>): void {
