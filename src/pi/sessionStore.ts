@@ -3,8 +3,44 @@ import * as path from 'path';
 import { PiSessionSummary } from './types';
 
 /**
- * Generates a concise, readable session title from the user's first prompt.
- * Strips fenced code blocks, VS Code context preambles, and excess whitespace.
+ * Cleans up an LLM-generated session title (removes <think> blocks, quotes,
+ * markdown symbols, extra lines, and trailing punctuation).
+ */
+export function sanitizeGeneratedSessionName(raw: string, maxLength = 60): string | null {
+  if (!raw) {
+    return null;
+  }
+  const withoutThink = raw.replace(/<think>[\s\S]*?<\/think>/gi, ' ').trim();
+  const firstLine = withoutThink
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => l.length > 0);
+  if (!firstLine) {
+    return null;
+  }
+
+  let cleaned = firstLine
+    .replace(/^(?:title|session\s*name|name)\s*:\s*/i, '')
+    .replace(/^["'`“”‘’#*\-\s]+/, '')
+    .replace(/["'`“”‘’*.,;:!?\s]+$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!cleaned || cleaned.length < 2) {
+    return null;
+  }
+
+  if (cleaned.length > maxLength) {
+    const sliced = cleaned.slice(0, maxLength - 1);
+    const lastSpace = sliced.lastIndexOf(' ');
+    cleaned = `${(lastSpace > maxLength * 0.5 ? sliced.slice(0, lastSpace) : sliced).replace(/[,:;.\s-]+$/, '')}…`;
+  }
+
+  return cleaned;
+}
+
+/**
+ * Fallback heuristic session title generator when no model is selected or LLM naming fails.
  */
 export function generateSessionNameFromPrompt(prompt: string, maxLength = 52): string {
   if (!prompt || !prompt.trim()) {

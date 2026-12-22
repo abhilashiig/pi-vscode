@@ -1,5 +1,6 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { PiCliRunner } from '../pi/cliRunner';
 import { PiRpcClient } from '../pi/rpcClient';
 import { generateSessionNameFromPrompt } from '../pi/sessionStore';
 import {
@@ -11,6 +12,7 @@ import {
 
 export interface PiChatParticipantDeps {
   getRpcClient: () => PiRpcClient;
+  cliRunner: PiCliRunner;
   restartRuntime: () => Promise<void>;
   onSyncUi?: () => void;
 }
@@ -266,16 +268,28 @@ export function registerPiChatParticipant(
 
     stream.progress('Pi is thinking...');
 
-    // Auto-generate a readable session name if this session is still unnamed
-    void client
-      .getState()
-      .then((st) => {
-        if (!st.sessionName?.trim()) {
-          return client.setSessionName(generateSessionNameFromPrompt(request.prompt));
+    // Auto-generate a readable session name via current model (--thinking off) if still unnamed
+    void (async () => {
+      try {
+        const st = await client.getState();
+        if (st.sessionName?.trim()) {
+          return;
         }
-        return undefined;
-      })
-      .catch(() => undefined);
+        const origKey = st.sessionId || st.sessionFile || 'active';
+        const generated = st.model
+          ? await deps.cliRunner.generateSessionTitle(st.model, request.prompt)
+          : null;
+        const finalName = generated || generateSessionNameFromPrompt(request.prompt);
+        const latest = await client.getState();
+        const latestKey = latest.sessionId || latest.sessionFile || 'active';
+        if (finalName && latestKey === origKey && !latest.sessionName?.trim()) {
+          await client.setSessionName(finalName);
+          deps.onSyncUi?.();
+        }
+      } catch {
+        // ignore title generation errors
+      }
+    })();
 
     return new Promise<vscode.ChatResult>((resolve) => {
       let settled = false;

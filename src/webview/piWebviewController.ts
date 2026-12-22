@@ -332,13 +332,27 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
         return;
       }
       this.autoNamedSessions.add(key);
-      const generated = generateSessionNameFromPrompt(promptText);
-      if (generated) {
-        await client.setSessionName(generated);
-        await this.syncStatsOnly();
+
+      let generated: string | null = null;
+      if (state.model) {
+        generated = await this.deps.cliRunner.generateSessionTitle(state.model, promptText);
       }
+      const finalName = generated || generateSessionNameFromPrompt(promptText);
+      if (!finalName) {
+        return;
+      }
+
+      // Ensure user did not manually rename or switch sessions while title was generating
+      const latestState = await client.getState();
+      const latestKey = latestState.sessionId || latestState.sessionFile || 'active';
+      if (latestKey !== key || latestState.sessionName?.trim()) {
+        return;
+      }
+
+      await client.setSessionName(finalName);
+      await this.syncStatsOnly();
     } catch {
-      // non-fatal if session cannot be named yet
+      // non-fatal if session cannot be named
     }
   }
 

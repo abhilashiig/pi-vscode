@@ -169,6 +169,7 @@ export function activate(context: vscode.ExtensionContext): void {
   // Register Native VS Code @pi Chat Participant
   const participant = registerPiChatParticipant(context, {
     getRpcClient: () => rpcClient!,
+    cliRunner,
     restartRuntime,
     onSyncUi: () => {
       void webviewController.syncStateAndMessages();

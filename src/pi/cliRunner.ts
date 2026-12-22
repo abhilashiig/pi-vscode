@@ -1,6 +1,7 @@
 import { spawn } from 'child_process';
 import * as vscode from 'vscode';
-import { ResolvedPiRuntime } from './types';
+import { sanitizeGeneratedSessionName } from './sessionStore';
+import { PiModel, ResolvedPiRuntime } from './types';
 
 export interface CliCommandResult {
   exitCode: number;
@@ -115,5 +116,54 @@ export class PiCliRunner {
 
     terminal.sendText(quotedParts.join(' '), true);
     return terminal;
+  }
+
+  /**
+   * Uses the current active Pi model with `--thinking off` in an isolated ephemeral
+   * one-shot invocation (no session, no tools, no MCP, no extensions) to generate
+   * a concise 3-6 word session title.
+   */
+  async generateSessionTitle(model: PiModel, userPrompt: string, timeoutMs = 20000): Promise<string | null> {
+    const trimmedPrompt = userPrompt.trim().slice(0, 1200);
+    if (!trimmedPrompt) {
+      return null;
+    }
+
+    const systemPrompt =
+      'Generate a concise 3 to 6 word title summarizing the user request for a coding session. ' +
+      'Output ONLY the plain title text. Do not include quotes, prefixes, markdown, or trailing punctuation.';
+
+    const args = [
+      '--print',
+      '--no-session',
+      '--no-tools',
+      '--no-extensions',
+      '--no-skills',
+      '--no-prompt-templates',
+      '--no-context-files',
+      '--no-mcp',
+      '--provider',
+      model.provider,
+      '--model',
+      model.id,
+      '--thinking',
+      'off',
+      '--system-prompt',
+      systemPrompt,
+      '--',
+      `Create a concise title for this prompt:\n\n${trimmedPrompt}`,
+    ];
+
+    try {
+      const res = await this.run(args, timeoutMs);
+      if (res.exitCode !== 0) {
+        this.log?.(`[title-gen] failed (exit=${res.exitCode}): ${res.stderr.trim().slice(0, 200)}`);
+        return null;
+      }
+      return sanitizeGeneratedSessionName(res.stdout);
+    } catch (err) {
+      this.log?.(`[title-gen] error: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
   }
 }

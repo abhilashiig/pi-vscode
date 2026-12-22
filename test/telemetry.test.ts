@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateSessionNameFromPrompt } from '../src/pi/sessionStore';
+import { generateSessionNameFromPrompt, sanitizeGeneratedSessionName } from '../src/pi/sessionStore';
 import {
   createEmptySpeedStats,
   formatCompactTokens,
@@ -67,5 +67,13 @@ describe('telemetry helpers', () => {
     );
     expect(longTitle.length).toBeLessThanOrEqual(52);
     expect(longTitle.endsWith('…')).toBe(true);
+  });
+
+  it('sanitizes LLM-generated session titles cleanly', () => {
+    expect(sanitizeGeneratedSessionName('"Fix OAuth Callback Redirect."')).toBe('Fix OAuth Callback Redirect');
+    expect(sanitizeGeneratedSessionName('<think>internal</think>\nTitle: **Add Dark Mode Toggle**!')).toBe(
+      'Add Dark Mode Toggle',
+    );
+    expect(sanitizeGeneratedSessionName('   \n  ')).toBeNull();
   });
 });
