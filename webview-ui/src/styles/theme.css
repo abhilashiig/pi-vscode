@@ -301,11 +301,41 @@ body,
 
 .pi-messages {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overflow-anchor: auto;
   padding: 14px 12px 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.pi-scroll-bottom-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 4px 10px 6px;
+  flex-shrink: 0;
+  background: transparent;
+}
+
+.pi-scroll-bottom-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--pi-border-strong);
+  background: var(--pi-surface-elevated);
+  color: var(--pi-fg);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+
+.pi-scroll-bottom-btn:hover {
+  border-color: var(--pi-focus);
+  background: var(--pi-surface-hover);
 }
 
 .pi-empty-state {

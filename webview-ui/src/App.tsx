@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ChevronRight, RefreshCw, Sparkles, Terminal } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ChevronRight, RefreshCw, Sparkles, Terminal } from 'lucide-react';
 import { Composer } from './components/Composer';
 import { ExtensionBar, ExtensionWidgetEntry } from './components/ExtensionBar';
 import { ExtensionUiCard } from './components/ExtensionUiCard';
@@ -113,7 +113,40 @@ export default function App() {
   const [cliOutputs, setCliOutputs] = useState<Record<string, { success: boolean; output: string }>>({});
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const isAtBottomRef = useRef(true);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+
+  const scrollToBottom = useCallback((smooth = false) => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    isAtBottomRef.current = true;
+    setShowScrollToBottom(false);
+    if (smooth) {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, []);
+
+  const handleMessagesScroll = useCallback(() => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const atBottom = distanceFromBottom <= 40;
+    isAtBottomRef.current = atBottom;
+    setShowScrollToBottom(!atBottom);
+  }, []);
+
+  const handleMessagesWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
+    const el = messagesContainerRef.current;
+    if (e.deltaY < 0 && el && el.scrollHeight > el.clientHeight + 20) {
+      // User actively scrolled up — disengage auto-scroll immediately so streaming never fights them
+      isAtBottomRef.current = false;
+      setShowScrollToBottom(true);
+    }
+  }, []);
 
   const pushToast = useCallback((level: 'info' | 'warning' | 'error', message: string) => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -514,10 +547,14 @@ export default function App() {
     return () => window.removeEventListener('message', onMessage);
   }, [handlePiEvent, pushToast]);
 
-  // Auto-scroll to bottom on new content
+  // Stick-to-bottom auto-scroll ONLY when the user has not scrolled up
   useEffect(() => {
-    if (activeView === 'chat') {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (activeView !== 'chat' || !isAtBottomRef.current) {
+      return;
+    }
+    const el = messagesContainerRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
     }
   }, [messages.length, streamingDraft, liveBashOutput, activeDialog, activeView]);
 
@@ -565,6 +602,8 @@ export default function App() {
   };
 
   const handleSubmitPrompt = (text: string, imgs: ImageContent[], behavior?: StreamingBehavior) => {
+    isAtBottomRef.current = true;
+    setShowScrollToBottom(false);
     postToHost({
       type: 'sendPrompt',
       message: text,
@@ -648,7 +687,13 @@ export default function App() {
           )}
 
           {/* Transcript */}
-          <div className="pi-messages" onClick={handleTranscriptClick}>
+          <div
+            ref={messagesContainerRef}
+            className="pi-messages"
+            onClick={handleTranscriptClick}
+            onScroll={handleMessagesScroll}
+            onWheel={handleMessagesWheel}
+          >
             {visibleMessages.length === 0 && !streamingDraft ? (
               <div className="pi-empty-state">
                 <div className="pi-empty-logo">π</div>
@@ -874,6 +919,20 @@ export default function App() {
 
             <div ref={messagesEndRef} />
           </div>
+
+          {showScrollToBottom && (
+            <div className="pi-scroll-bottom-wrap">
+              <button
+                type="button"
+                className="pi-scroll-bottom-btn"
+                onClick={() => scrollToBottom(true)}
+                title="Jump to latest output and resume auto-scroll"
+              >
+                <ArrowDown size={12} />
+                <span>{isStreaming ? 'Jump to live output' : 'Jump to bottom'}</span>
+              </button>
+            </div>
+          )}
 
           {/* Interactive Extension UI Dialog Card */}
           {activeDialog && (
