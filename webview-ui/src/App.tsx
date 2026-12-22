@@ -1,12 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ChevronRight, RefreshCw, Sparkles, Terminal } from 'lucide-react';
 import { Composer } from './components/Composer';
+import { ExtensionBar, ExtensionWidgetEntry } from './components/ExtensionBar';
 import { ExtensionUiCard } from './components/ExtensionUiCard';
+import { SessionStatsBar } from './components/SessionStatsBar';
 import { SettingsView } from './components/SettingsView';
 import { ThinkingBlock } from './components/ThinkingBlock';
 import { ToolCallCard, ToolExecutionView } from './components/ToolCallCard';
 import { TopBar } from './components/TopBar';
 import { renderMarkdown } from './lib/markdown';
+import {
+  createEmptySpeedStats,
+  recordTurnSample,
+  SessionSpeedStats,
+} from './lib/telemetry';
 import {
   AgentMessage,
   AssistantContentBlock,
@@ -90,10 +97,16 @@ export default function App() {
   // Extension UI state
   const [activeDialog, setActiveDialog] = useState<ExtensionUiDialogRequest | null>(null);
   const [extStatuses, setExtStatuses] = useState<Record<string, string>>({});
-  const [extWidgets, setExtWidgets] = useState<
-    Record<string, { lines: string[]; placement: 'aboveEditor' | 'belowEditor' }>
-  >({});
+  const [extWidgets, setExtWidgets] = useState<Record<string, ExtensionWidgetEntry>>({});
   const [customTitle, setCustomTitle] = useState<string | undefined>();
+
+  // Session-wide average speed telemetry (prefill & decode tok/s across entire session)
+  const [speedStats, setSpeedStats] = useState<SessionSpeedStats>(() => createEmptySpeedStats());
+  const activeSessionKeyRef = useRef<string | undefined>(undefined);
+  const turnTimingRef = useRef<{ startedAt: number | null; firstTokenAt: number | null }>({
+    startedAt: null,
+    firstTokenAt: null,
+  });
 
   // Composer & CLI action outputs & toasts
   const [composerValue, setComposerValue] = useState('');
@@ -130,6 +143,7 @@ export default function App() {
           if (msg.role === 'user') {
             setMessages((prev) => [...prev, msg]);
           } else if (msg.role === 'assistant') {
+            turnTimingRef.current = { startedAt: performance.now(), firstTokenAt: null };
             setStreamingDraft({ blocks: [] });
           }
           break;
@@ -137,6 +151,13 @@ export default function App() {
 
         case 'message_update': {
           const ev = (event as Extract<PiSessionEvent, { type: 'message_update' }>).assistantMessageEvent;
+          if (
+            turnTimingRef.current.startedAt !== null &&
+            turnTimingRef.current.firstTokenAt === null &&
+            (ev.type === 'text_delta' || ev.type === 'thinking_delta' || ev.type === 'toolcall_delta')
+          ) {
+            turnTimingRef.current.firstTokenAt = performance.now();
+          }
           setStreamingDraft((prev) => {
             const blocks = prev ? [...prev.blocks] : [];
             const ensureSlot = (idx: number, fallback: StreamingDraft['blocks'][number]) => {
@@ -200,6 +221,29 @@ export default function App() {
         case 'message_end': {
           const msg = (event as Extract<PiSessionEvent, { type: 'message_end' }>).message;
           if (msg.role === 'assistant') {
+            const assistantMsg = msg as AssistantMessage;
+            const now = performance.now();
+            const { startedAt, firstTokenAt } = turnTimingRef.current;
+            turnTimingRef.current = { startedAt: null, firstTokenAt: null };
+
+            if (startedAt !== null && assistantMsg.usage) {
+              const ttftMs = firstTokenAt !== null ? Math.max(0, firstTokenAt - startedAt) : Math.max(0, now - startedAt);
+              const decodeMs = firstTokenAt !== null ? Math.max(0, now - firstTokenAt) : 0;
+              const prefillTokens =
+                (assistantMsg.usage.input ?? 0) + (assistantMsg.usage.cacheWrite ?? 0);
+              const decodeTokens = assistantMsg.usage.output ?? 0;
+
+              setSpeedStats((prev) =>
+                recordTurnSample(prev, {
+                  prefillTokens,
+                  prefillDurationMs: ttftMs,
+                  decodeTokens,
+                  decodeDurationMs: decodeMs,
+                  ttftMs,
+                }),
+              );
+            }
+
             setStreamingDraft(null);
             setMessages((prev) => [...prev, msg]);
           } else if (msg.role === 'toolResult') {
@@ -304,7 +348,12 @@ export default function App() {
       if (!msg || typeof msg !== 'object') return;
 
       switch (msg.type) {
-        case 'init':
+        case 'init': {
+          const nextSessKey = msg.state?.sessionId || msg.state?.sessionFile;
+          if (activeSessionKeyRef.current !== nextSessKey) {
+            activeSessionKeyRef.current = nextSessKey;
+            setSpeedStats(createEmptySpeedStats());
+          }
           setRuntime(msg.runtime);
           setRuntimeStatus(msg.runtimeStatus);
           setRuntimeError(msg.runtimeError);
@@ -320,6 +369,7 @@ export default function App() {
           setActiveView(msg.activeView ?? 'chat');
           if (msg.settingsTab) setSettingsTab(msg.settingsTab);
           break;
+        }
 
         case 'runtimeStatus':
           setRuntimeStatus(msg.status);
@@ -327,12 +377,24 @@ export default function App() {
           setRuntimeError(msg.error);
           break;
 
-        case 'stateUpdate':
+        case 'stateUpdate': {
+          const nextSessKey = msg.state?.sessionId || msg.state?.sessionFile;
+          if (
+            activeSessionKeyRef.current &&
+            nextSessKey &&
+            activeSessionKeyRef.current !== nextSessKey
+          ) {
+            activeSessionKeyRef.current = nextSessKey;
+            setSpeedStats(createEmptySpeedStats());
+          } else if (!activeSessionKeyRef.current && nextSessKey) {
+            activeSessionKeyRef.current = nextSessKey;
+          }
           setState(msg.state);
           setIsStreaming(Boolean(msg.state?.isStreaming));
           setThinkingLevels(msg.thinkingLevels ?? ['off']);
           setStats(msg.stats);
           break;
+        }
 
         case 'messagesSync':
           setMessages(msg.messages ?? []);
@@ -509,10 +571,6 @@ export default function App() {
     [messages],
   );
 
-  const aboveWidgets = Object.entries(extWidgets).filter(([, w]) => w.placement === 'aboveEditor');
-  const belowWidgets = Object.entries(extWidgets).filter(([, w]) => w.placement === 'belowEditor');
-  const statusPills = Object.entries(extStatuses);
-
   return (
     <div className="pi-shell">
       <TopBar
@@ -546,6 +604,13 @@ export default function App() {
         />
       ) : (
         <div className="pi-chat-container">
+          {/* Kilo Code-style Session Telemetry Bar (Context, Total $, Avg Decode/Prefill Speed) */}
+          <SessionStatsBar
+            stats={stats}
+            speed={speedStats}
+            modelContextWindow={state?.model?.contextWindow}
+          />
+
           {/* Runtime Error Banner */}
           {(runtimeStatus === 'error' || runtimeStatus === 'stopped') && (
             <div className="pi-banner error" style={{ margin: '8px 10px 0' }}>
@@ -796,24 +861,6 @@ export default function App() {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Extension Status Pills */}
-          {statusPills.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, padding: '0 10px 6px' }}>
-              {statusPills.map(([key, text]) => (
-                <span key={key} className="pi-tag">
-                  {key}: {text}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {/* Extension Widgets Above Editor */}
-          {aboveWidgets.map(([key, w]) => (
-            <div key={key} className="pi-ext-widget">
-              {w.lines.join('\n')}
-            </div>
-          ))}
-
           {/* Interactive Extension UI Dialog Card */}
           {activeDialog && (
             <ExtensionUiCard
@@ -825,13 +872,15 @@ export default function App() {
             />
           )}
 
+          {/* Compact Collapsible Extension Info Bar (statuses & widgets like review-loop) */}
+          <ExtensionBar statuses={extStatuses} widgets={extWidgets} />
+
           <Composer
             value={composerValue}
             onChange={setComposerValue}
             isStreaming={isStreaming}
             runtimeReady={runtimeStatus === 'ready'}
             state={state}
-            stats={stats}
             models={models}
             thinkingLevels={thinkingLevels}
             commands={commands}
@@ -845,13 +894,6 @@ export default function App() {
               postToHost({ type: 'refreshConfig' });
             }}
           />
-
-          {/* Extension Widgets Below Editor */}
-          {belowWidgets.map(([key, w]) => (
-            <div key={key} className="pi-ext-widget" style={{ marginTop: 0 }}>
-              {w.lines.join('\n')}
-            </div>
-          ))}
         </div>
       )}
     </div>

@@ -16,7 +16,6 @@ import {
   PiModel,
   postToHost,
   SessionState,
-  SessionStats,
   SlashCommandInfo,
   StreamingBehavior,
   ThinkingLevel,
@@ -44,7 +43,6 @@ interface ComposerProps {
   isStreaming: boolean;
   runtimeReady: boolean;
   state?: SessionState;
-  stats?: SessionStats;
   models: PiModel[];
   thinkingLevels: ThinkingLevel[];
   commands: SlashCommandInfo[];
@@ -61,7 +59,6 @@ export const Composer: React.FC<ComposerProps> = ({
   isStreaming,
   runtimeReady,
   state,
-  stats,
   models,
   thinkingLevels,
   commands,
@@ -477,18 +474,6 @@ export const Composer: React.FC<ComposerProps> = ({
               <Brain size={11} />
               <span>{state?.thinkingLevel ?? 'off'}</span>
             </button>
-
-            {stats?.contextUsage && stats.contextUsage.percent !== null && (
-              <button
-                type="button"
-                className="pi-pill"
-                onClick={() => postToHost({ type: 'compact' })}
-                title={`Context: ${stats.contextUsage.tokens?.toLocaleString() ?? '?'} / ${stats.contextUsage.contextWindow.toLocaleString()} tokens · Cost: $${stats.cost.toFixed(4)} (click to compact)`}
-              >
-                <span>{Math.round(stats.contextUsage.percent)}%</span>
-                {stats.cost > 0 && <span>· ${stats.cost.toFixed(3)}</span>}
-              </button>
-            )}
           </div>
 
           <div className="pi-composer-right">

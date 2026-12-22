@@ -107,7 +107,10 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
 
     client.on('event', (event: PiSessionEvent) => {
       this.broadcast({ type: 'piEvent', event });
-      if (
+      if (event.type === 'turn_end') {
+        void this.syncStatsOnly();
+        this.deps.onStatusChanged();
+      } else if (
         event.type === 'agent_settled' ||
         event.type === 'compaction_end' ||
         event.type === 'session_info_changed' ||
@@ -274,6 +277,23 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
         level: 'warning',
         message: `Failed to sync Pi state: ${err instanceof Error ? err.message : String(err)}`,
       });
+    }
+  }
+
+  async syncStatsOnly(): Promise<void> {
+    const client = this.deps.getRpcClient();
+    if (!client.isRunning) {
+      return;
+    }
+    try {
+      const [state, thinkingLevels, stats] = await Promise.all([
+        client.getState(),
+        client.getAvailableThinkingLevels(),
+        client.getSessionStats().catch(() => undefined),
+      ]);
+      this.broadcast({ type: 'stateUpdate', state, thinkingLevels, stats });
+    } catch {
+      // ignore transient errors during streaming
     }
   }
 
