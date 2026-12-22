@@ -168,7 +168,13 @@ function parseSessionFile(filePath: string, currentWorkspace?: string): PiSessio
           messageCount++;
           const msg = rec.message as Record<string, unknown> | undefined;
           if (!preview && msg?.role === 'user') {
-            const text = extractTextFromContent(msg.content).replace(/\s+/g, ' ').trim();
+            let rawText = extractTextFromContent(msg.content);
+            // If prompt was wrapped by /review-loop, surface the actual Task line in previews
+            const taskMatch = rawText.match(/(?:^|\n)Task:\s*\n([\s\S]+)/);
+            if (taskMatch) {
+              rawText = taskMatch[1];
+            }
+            const text = rawText.replace(/\s+/g, ' ').trim();
             if (text) {
               preview = text.length > 100 ? `${text.slice(0, 97)}...` : text;
             }

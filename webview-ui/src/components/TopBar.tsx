@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   Copy,
@@ -44,6 +44,29 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [search, setSearch] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [renameText, setRenameText] = useState('');
+  const topbarRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (topbarRef.current && !topbarRef.current.contains(e.target as Node)) {
+        setDrawerOpen(false);
+        setRenaming(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDrawerOpen(false);
+        setRenaming(false);
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [drawerOpen]);
 
   const filteredSessions = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -59,7 +82,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const currentLabel = customTitle || state?.sessionName || 'New Pi Session';
 
   return (
-    <div className="pi-topbar" style={{ position: 'relative' }}>
+    <div ref={topbarRef} className="pi-topbar" style={{ position: 'relative' }}>
       <div className="pi-topbar-left">
         <span
           className={`pi-status-dot ${runtimeStatus}`}

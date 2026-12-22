@@ -18,7 +18,9 @@
   --pi-warn: var(--vscode-editorWarning-foreground, #eab308);
   --pi-err: var(--vscode-errorForeground, #ef4444);
   --pi-badge-bg: var(--vscode-badge-background, rgba(59, 130, 246, 0.2));
-  --pi-badge-fg: var(--vscode-badge-foreground, #93c5fd);
+  --pi-badge-fg: var(--vscode-badge-foreground, #ffffff);
+  --pi-active-bg: var(--vscode-list-inactiveSelectionBackground, rgba(128, 128, 128, 0.22));
+  --pi-active-border: var(--vscode-focusBorder, rgba(59, 130, 246, 0.65));
   --pi-radius: 8px;
   --pi-radius-sm: 5px;
   --pi-font: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
@@ -27,6 +29,15 @@
 
 * {
   box-sizing: border-box;
+}
+
+button:focus:not(:focus-visible) {
+  outline: none;
+}
+
+button:focus-visible {
+  outline: 1px solid var(--pi-focus);
+  outline-offset: -1px;
 }
 
 html,
@@ -101,7 +112,7 @@ body,
   cursor: pointer;
   font-size: 12.5px;
   font-weight: 600;
-  max-width: 210px;
+  max-width: min(380px, 55vw);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -133,9 +144,9 @@ body,
 }
 
 .pi-icon-btn.active {
-  background: var(--pi-badge-bg);
+  background: var(--pi-active-bg);
   color: var(--pi-fg);
-  border-color: var(--pi-border);
+  border-color: var(--pi-border-strong);
 }
 
 .pi-btn {
@@ -271,8 +282,9 @@ body,
 }
 
 .pi-session-item.active {
-  background: var(--pi-badge-bg);
-  border-color: var(--pi-border);
+  background: var(--pi-active-bg);
+  color: var(--pi-fg);
+  border-color: var(--pi-active-border);
 }
 
 .pi-session-title {
@@ -1170,23 +1182,23 @@ body,
   border-radius: 4px;
   font-size: 10.5px;
   font-weight: 500;
-  background: var(--pi-badge-bg);
-  color: var(--pi-badge-fg);
+  background: var(--pi-active-bg);
+  color: var(--pi-fg);
   flex-shrink: 0;
 }
 
 .pi-tag.ok {
-  background: rgba(34, 197, 94, 0.16);
-  color: #4ade80;
+  background: rgba(34, 197, 94, 0.18);
+  color: var(--vscode-testing-iconPassed, #4ade80);
 }
 
 .pi-tag.warn {
-  background: rgba(234, 179, 8, 0.16);
-  color: #facc15;
+  background: rgba(234, 179, 8, 0.18);
+  color: var(--vscode-editorWarning-foreground, #facc15);
 }
 
 .pi-tag.muted {
-  background: rgba(128, 128, 128, 0.15);
+  background: rgba(128, 128, 128, 0.18);
   color: var(--pi-fg-muted);
 }
 
@@ -1235,7 +1247,7 @@ body,
 
 .pi-settings-tab {
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   color: var(--pi-fg-muted);
   padding: 5px 9px;
   border-radius: var(--pi-radius-sm);
@@ -1252,7 +1264,8 @@ body,
 
 .pi-settings-tab.active {
   color: var(--pi-fg);
-  background: var(--pi-badge-bg);
+  background: var(--pi-active-bg);
+  border: 1px solid var(--pi-border-strong);
 }
 
 .pi-settings-body {

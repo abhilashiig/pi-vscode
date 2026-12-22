@@ -119,6 +119,13 @@ export const ToolCallCard: React.FC<{ tool: ToolExecutionView }> = ({ tool }) =>
                   </span>
                 ))}
             </pre>
+          ) : isBash && typeof tool.args.command === 'string' ? (
+            <div>
+              <div className="pi-hint" style={{ marginBottom: 3 }}>
+                Command
+              </div>
+              <pre className="pi-tool-pre">$ {tool.args.command}</pre>
+            </div>
           ) : (
             <div>
               <div className="pi-hint" style={{ marginBottom: 3 }}>
