@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { generateSessionNameFromPrompt } from '../src/pi/sessionStore';
 import {
   createEmptySpeedStats,
   formatCompactTokens,
@@ -52,5 +53,19 @@ describe('telemetry helpers', () => {
     expect(formatUsd(2.345)).toBe('$2.35');
     expect(formatSpeed(85.4)).toBe('85.4 tok/s');
     expect(formatSpeed(1520)).toBe('1.5k tok/s');
+  });
+
+  it('auto-generates clean, concise session names from prompts', () => {
+    expect(generateSessionNameFromPrompt('fix OAuth login redirect bug in @src/auth/login.ts')).toBe(
+      'Fix OAuth login redirect bug in login.ts',
+    );
+    expect(generateSessionNameFromPrompt('/review-loop check the payment service')).toBe(
+      'Review-loop: check the payment service',
+    );
+    const longTitle = generateSessionNameFromPrompt(
+      'Refactor the entire database migration pipeline so that rollbacks are atomic and logged cleanly across all microservices',
+    );
+    expect(longTitle.length).toBeLessThanOrEqual(52);
+    expect(longTitle.endsWith('…')).toBe(true);
   });
 });

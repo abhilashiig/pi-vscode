@@ -1,6 +1,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { PiRpcClient } from '../pi/rpcClient';
+import { generateSessionNameFromPrompt } from '../pi/sessionStore';
 import {
   ExtensionUiDialogRequest,
   ExtensionUiResponse,
@@ -264,6 +265,17 @@ export function registerPiChatParticipant(
     }
 
     stream.progress('Pi is thinking...');
+
+    // Auto-generate a readable session name if this session is still unnamed
+    void client
+      .getState()
+      .then((st) => {
+        if (!st.sessionName?.trim()) {
+          return client.setSessionName(generateSessionNameFromPrompt(request.prompt));
+        }
+        return undefined;
+      })
+      .catch(() => undefined);
 
     return new Promise<vscode.ChatResult>((resolve) => {
       let settled = false;

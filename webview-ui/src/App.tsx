@@ -555,8 +555,6 @@ export default function App() {
     });
   };
 
-  const hideThinking = Boolean(config?.globalSettings.hideThinkingBlock);
-
   const visibleMessages = useMemo(
     () =>
       messages.filter(
@@ -702,7 +700,6 @@ export default function App() {
                     <div key={`a-${idx}`} className="pi-msg-assistant">
                       {(a.content ?? []).map((blk: AssistantContentBlock, bIdx: number) => {
                         if (blk.type === 'thinking') {
-                          if (hideThinking) return null;
                           return <ThinkingBlock key={bIdx} thinking={blk.thinking} redacted={blk.redacted} />;
                         }
                         if (blk.type === 'text') {
@@ -795,7 +792,6 @@ export default function App() {
               <div className="pi-msg-assistant">
                 {streamingDraft.blocks.map((blk, idx) => {
                   if (blk.type === 'thinking') {
-                    if (hideThinking) return null;
                     return <ThinkingBlock key={idx} thinking={blk.thinking} isStreaming={blk.streaming} />;
                   }
                   if (blk.type === 'text') {

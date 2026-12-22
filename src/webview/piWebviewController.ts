@@ -6,7 +6,7 @@ import { handleExtensionDialogNative } from '../chat/chatParticipant';
 import { PiCliRunner } from '../pi/cliRunner';
 import { PiConfigService } from '../pi/configService';
 import { PiRpcClient } from '../pi/rpcClient';
-import { deletePiSessionFile, listPiSessions } from '../pi/sessionStore';
+import { deletePiSessionFile, generateSessionNameFromPrompt, listPiSessions } from '../pi/sessionStore';
 import {
   ExtensionUiDialogRequest,
   ExtensionUiFireAndForgetRequest,
@@ -43,6 +43,7 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
   private runtimeStatus: 'starting' | 'ready' | 'error' | 'stopped' = 'starting';
   private runtimeError?: string;
   private boundClient?: PiRpcClient;
+  private autoNamedSessions = new Set<string>();
 
   constructor(private readonly deps: WebviewControllerDeps) {
     this.bindRpcClient(deps.getRpcClient());
@@ -323,6 +324,24 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
     }
   }
 
+  private async maybeAutoNameSession(client: PiRpcClient, promptText: string): Promise<void> {
+    try {
+      const state = await client.getState();
+      const key = state.sessionId || state.sessionFile || 'active';
+      if (state.sessionName?.trim() || this.autoNamedSessions.has(key)) {
+        return;
+      }
+      this.autoNamedSessions.add(key);
+      const generated = generateSessionNameFromPrompt(promptText);
+      if (generated) {
+        await client.setSessionName(generated);
+        await this.syncStatsOnly();
+      }
+    } catch {
+      // non-fatal if session cannot be named yet
+    }
+  }
+
   private getBestVisibleSurface(): AttachedSurface | undefined {
     for (const surface of this.surfaces.values()) {
       if (surface.isVisible()) {
@@ -441,6 +460,7 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
 
         case 'sendPrompt': {
           await client.ensureStarted();
+          void this.maybeAutoNameSession(client, msg.message);
           const res = await client.prompt(msg.message, {
             images: msg.images,
             streamingBehavior: msg.streamingBehavior,
@@ -505,6 +525,7 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
           if (res.cancelled) {
             this.broadcast({ type: 'toast', level: 'warning', message: 'New session cancelled by extension.' });
           } else {
+            this.autoNamedSessions.delete('active');
             await this.syncStateAndMessages();
           }
           return;

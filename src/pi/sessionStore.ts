@@ -2,6 +2,61 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { PiSessionSummary } from './types';
 
+/**
+ * Generates a concise, readable session title from the user's first prompt.
+ * Strips fenced code blocks, VS Code context preambles, and excess whitespace.
+ */
+export function generateSessionNameFromPrompt(prompt: string, maxLength = 52): string {
+  if (!prompt || !prompt.trim()) {
+    return 'New Session';
+  }
+
+  let text = prompt
+    // Strip fenced code blocks
+    .replace(/```[\s\S]*?```/g, ' ')
+    // Strip attached VS Code context headers
+    .replace(/^Attached VS Code context:[\s\S]*?(?:\n\n|$)/i, ' ')
+    .replace(/Context from `[^`]+`:\s*/gi, ' ')
+    // Turn @path/to/file.ts into just file.ts
+    .replace(/@([^\s]+)/g, (_, p: string) => path.basename(p))
+    // Strip markdown formatting chars
+    .replace(/[`*_#>]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // If the whole prompt was a slash command with arguments, format cleanly
+  if (text.startsWith('/')) {
+    const match = text.match(/^\/([^\s]+)(?:\s+(.*))?$/);
+    if (match) {
+      const cmd = match[1].replace(/^skill:/, '');
+      const rest = (match[2] ?? '').trim();
+      text = rest ? `${cmd}: ${rest}` : cmd;
+    }
+  }
+
+  if (!text) {
+    return 'Code Session';
+  }
+
+  // Take first sentence/line fragment if long
+  const firstSentence = text.split(/(?<=[.!?])\s+|\n/)[0]?.trim() || text;
+  let candidate = firstSentence.length >= 12 ? firstSentence : text;
+
+  // Capitalize first letter
+  candidate = candidate.charAt(0).toUpperCase() + candidate.slice(1);
+  // Remove trailing punctuation clutter
+  candidate = candidate.replace(/[,:;.\s]+$/, '');
+
+  if (candidate.length <= maxLength) {
+    return candidate || 'New Session';
+  }
+
+  const sliced = candidate.slice(0, maxLength - 1);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const trimmed = lastSpace > maxLength * 0.55 ? sliced.slice(0, lastSpace) : sliced;
+  return `${trimmed.replace(/[,:;.\s-]+$/, '')}…`;
+}
+
 function extractTextFromContent(content: unknown): string {
   if (typeof content === 'string') {
     return content;
