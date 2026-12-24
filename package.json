@@ -51,7 +51,7 @@
         {
           "type": "webview",
           "id": "pi.chatView",
-          "name": "Pi Agent",
+          "name": "Pi",
           "icon": "media/pi-icon.svg",
           "contextualTitle": "Pi Coding Agent"
         }
@@ -174,28 +174,6 @@
       }
     ],
     "menus": {
-      "view/title": [
-        {
-          "command": "pi.newSession",
-          "when": "view == pi.chatView",
-          "group": "navigation@1"
-        },
-        {
-          "command": "pi.openInEditor",
-          "when": "view == pi.chatView",
-          "group": "navigation@2"
-        },
-        {
-          "command": "pi.openSettings",
-          "when": "view == pi.chatView",
-          "group": "navigation@3"
-        },
-        {
-          "command": "pi.restartRuntime",
-          "when": "view == pi.chatView",
-          "group": "navigation@4"
-        }
-      ],
       "editor/context": [
         {
           "submenu": "pi.editorSubmenu",

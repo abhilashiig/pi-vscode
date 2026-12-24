@@ -270,19 +270,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       <div className="pi-settings-body">
+        <div className="pi-settings-content">
         {/* PROVIDERS & AUTH TAB */}
         {tab === 'providers' && (
           <>
             <div className="pi-card">
               <div className="pi-card-header">
-                <div>
+                <div className="pi-card-header-main">
                   <h3 className="pi-card-title">Custom OpenAI-Compatible Providers</h3>
                   <p className="pi-card-sub">
                     Connect any OpenAI-format API (Ollama, vLLM, LM Studio, LiteLLM, DeepSeek, Groq, Together, or
                     self-hosted gateways). Saved in <code>{config.agentDir}/models.json</code>.
                   </p>
                 </div>
-                <div style={{ display: 'flex', gap: 5 }}>
+                <div className="pi-card-actions">
                   <button
                     type="button"
                     className="pi-btn primary"
@@ -436,7 +437,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       className="pi-btn"
@@ -478,7 +479,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }}
                   >
                     <div className="pi-card-header">
-                      <div style={{ minWidth: 0 }}>
+                      <div className="pi-card-header-main">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                           <span className="pi-card-title">{cp.name || cp.id}</span>
                           <span className="pi-hint">({cp.id})</span>
@@ -489,7 +490,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           <code>{cp.baseUrl}</code>
                         </div>
                       </div>
-                      <div style={{ display: 'flex', gap: 5, flexShrink: 0 }}>
+                      <div className="pi-card-actions">
                         <button
                           type="button"
                           className="pi-btn"
@@ -525,22 +526,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="pi-card">
               <div className="pi-card-header">
-                <div>
+                <div className="pi-card-header-main">
                   <h3 className="pi-card-title">Major Built-In Providers</h3>
                   <p className="pi-card-sub">
                     Credentials stored in <code>{config.agentDir}/auth.json</code> (shared with Pi CLI). Supports API
                     keys, OAuth sign-in, env vars, and <code>!command</code> lookups.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="pi-btn"
-                  onClick={() => postToHost({ type: 'restartRuntime' })}
-                  title="Reload providers and models in Pi"
-                >
-                  <RefreshCw size={12} />
-                  Reload Pi
-                </button>
+                <div className="pi-card-actions">
+                  <button
+                    type="button"
+                    className="pi-btn"
+                    onClick={() => postToHost({ type: 'restartRuntime' })}
+                    title="Reload providers and models in Pi"
+                  >
+                    <RefreshCw size={12} />
+                    Reload Pi
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -549,7 +552,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               return (
                 <div key={prov.id} className="pi-card">
                   <div className="pi-card-header">
-                    <div>
+                    <div className="pi-card-header-main">
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span className="pi-card-title">{prov.name}</span>
                         <span className="pi-hint">({prov.id})</span>
@@ -568,7 +571,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       )}
                     </div>
 
-                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                    <div className="pi-card-actions">
                       {prov.supportsOAuth && (
                         <button
                           type="button"
@@ -756,7 +759,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
-              <label className="pi-field-row" style={{ cursor: 'pointer', marginTop: 4 }}>
+              <label className="pi-toggle-row" style={{ marginTop: 4 }}>
                 <span className="pi-label">Hide thinking blocks in transcript</span>
                 <input
                   type="checkbox"
@@ -774,27 +777,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="pi-card">
               <div className="pi-card-header">
-                <div>
+                <div className="pi-card-header-main">
                   <h3 className="pi-card-title">Advanced models.json Editor</h3>
                   <p className="pi-card-sub">
                     Full control over custom OpenAI-compatible providers, modelOverrides, headers, and compat.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="pi-btn primary"
-                  onClick={() => {
-                    try {
-                      const parsed = JSON.parse(modelsJsonText || '{}');
-                      postToHost({ type: 'saveModelsJson', modelsJson: parsed });
-                    } catch {
-                      alert('Invalid JSON in models.json editor.');
-                    }
-                  }}
-                >
-                  <Save size={12} />
-                  Save models.json
-                </button>
+                <div className="pi-card-actions">
+                  <button
+                    type="button"
+                    className="pi-btn primary"
+                    onClick={() => {
+                      try {
+                        const parsed = JSON.parse(modelsJsonText || '{}');
+                        postToHost({ type: 'saveModelsJson', modelsJson: parsed });
+                      } catch {
+                        alert('Invalid JSON in models.json editor.');
+                      }
+                    }}
+                  >
+                    <Save size={12} />
+                    Save models.json
+                  </button>
+                </div>
               </div>
               <textarea
                 className="pi-textarea"
@@ -832,15 +837,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             {activeRule && (
               <>
-                <div className="pi-field-row" style={{ marginTop: 4 }}>
-                  <div>
+                <div className="pi-card-header" style={{ marginTop: 4 }}>
+                  <div className="pi-card-header-main">
                     <div className="pi-label">{activeRule.label}</div>
                     <div className="pi-hint">{activeRule.description}</div>
                     <div className="pi-hint">
                       <code>{activeRule.filePath}</code>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 5 }}>
+                  <div className="pi-card-actions">
                     {activeRule.exists && (
                       <button
                         type="button"
@@ -894,17 +899,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <>
             <div className="pi-card">
               <div className="pi-card-header">
-                <div>
+                <div className="pi-card-header-main">
                   <h3 className="pi-card-title">Built-in Pi Extensions</h3>
                   <p className="pi-card-sub">Toggle built-in extensions in global settings (restart Pi to apply).</p>
                 </div>
-                <button type="button" className="pi-btn" onClick={() => postToHost({ type: 'restartRuntime' })}>
-                  <RefreshCw size={12} />
-                  Reload Pi
-                </button>
+                <div className="pi-card-actions">
+                  <button type="button" className="pi-btn" onClick={() => postToHost({ type: 'restartRuntime' })}>
+                    <RefreshCw size={12} />
+                    Reload Pi
+                  </button>
+                </div>
               </div>
               {config.builtinExtensions.map((ext) => (
-                <label key={ext.name} className="pi-field-row" style={{ cursor: 'pointer', padding: '4px 0' }}>
+                <label key={ext.name} className="pi-toggle-row" style={{ padding: '4px 0' }}>
                   <div>
                     <div className="pi-label">
                       <code>builtin:{ext.name}</code>
@@ -929,33 +936,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="pi-card">
               <div className="pi-card-header">
-                <div>
+                <div className="pi-card-header-main">
                   <h3 className="pi-card-title">Pi Packages (npm / git / local)</h3>
                   <p className="pi-card-sub">Install or remove Pi extension &amp; skill packages using the bundled CLI.</p>
                 </div>
-                <button
-                  type="button"
-                  className="pi-btn"
-                  onClick={() => {
-                    const actionId = `upd-${Date.now()}`;
-                    setLastPkgActionId(actionId);
-                    postToHost({ type: 'updatePackages', actionId });
-                  }}
-                >
-                  <RefreshCw size={12} />
-                  Update All
-                </button>
+                <div className="pi-card-actions">
+                  <button
+                    type="button"
+                    className="pi-btn"
+                    onClick={() => {
+                      const actionId = `upd-${Date.now()}`;
+                      setLastPkgActionId(actionId);
+                      postToHost({ type: 'updatePackages', actionId });
+                    }}
+                  >
+                    <RefreshCw size={12} />
+                    Update All
+                  </button>
+                </div>
               </div>
 
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <div className="pi-inline-form">
                 <input
                   className="pi-input"
-                  style={{ flex: 1, minWidth: 180 }}
+                  style={{ flex: '1 1 180px' }}
                   value={pkgSource}
                   onChange={(e) => setPkgSource(e.target.value)}
                   placeholder="npm:@org/pi-pkg, git:github.com/user/repo, or ./local-dir"
                 />
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}>
                   <input type="checkbox" checked={pkgLocal} onChange={(e) => setPkgLocal(e.target.checked)} />
                   Project (-l)
                 </label>
@@ -988,8 +997,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 const source = typeof entry === 'string' ? entry : entry.source;
                 return (
                   <div key={`${source}-${idx}`} className="pi-field-row" style={{ padding: '4px 0' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                      <code style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{source}</code>
+                    <div className="pi-field-row-main" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <code>{source}</code>
                       <span className="pi-tag muted">{local ? 'project' : 'global'}</span>
                     </div>
                     <button
@@ -1010,10 +1019,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="pi-card">
               <h3 className="pi-card-title">Local Extensions, Skills &amp; Prompt Templates</h3>
-              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+              <div className="pi-inline-form">
                 <select
                   className="pi-select"
-                  style={{ width: 110 }}
+                  style={{ flex: '0 1 115px', width: 'auto', minWidth: 96 }}
                   value={newResKind}
                   onChange={(e) => setNewResKind(e.target.value as 'extension' | 'skill' | 'prompt')}
                 >
@@ -1023,7 +1032,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </select>
                 <select
                   className="pi-select"
-                  style={{ width: 95 }}
+                  style={{ flex: '0 1 100px', width: 'auto', minWidth: 88 }}
                   value={newResScope}
                   onChange={(e) => setNewResScope(e.target.value as 'global' | 'project')}
                 >
@@ -1032,7 +1041,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </select>
                 <input
                   className="pi-input"
-                  style={{ flex: 1, minWidth: 130 }}
+                  style={{ flex: '1 1 140px' }}
                   value={newResName}
                   onChange={(e) => setNewResName(e.target.value)}
                   placeholder="name (e.g. code-review)"
@@ -1061,10 +1070,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               ) : (
                 config.localResources.map((res) => (
                   <div key={res.path} className="pi-field-row" style={{ padding: '3px 0' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    <div className="pi-field-row-main" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                       <span className="pi-tag">{res.kind}</span>
                       <span className="pi-tag muted">{res.scope}</span>
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{res.name}</span>
+                      <span style={{ overflowWrap: 'anywhere' }}>{res.name}</span>
                     </div>
                     <button
                       type="button"
@@ -1086,24 +1095,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <>
             <div className="pi-card">
               <div className="pi-card-header">
-                <div>
+                <div className="pi-card-header-main">
                   <h3 className="pi-card-title">MCP Servers (Global &amp; Project)</h3>
                   <p className="pi-card-sub">
                     Manage <code>mcp.json</code> stdio and streamable HTTP servers, exposure mode, and OAuth sign-in.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="pi-btn"
-                  onClick={() => {
-                    const actionId = `mcp-diag-${Date.now()}`;
-                    setLastMcpActionId(actionId);
-                    postToHost({ type: 'mcpDiagnose', actionId });
-                  }}
-                >
-                  <Server size={12} />
-                  Test Connections
-                </button>
+                <div className="pi-card-actions">
+                  <button
+                    type="button"
+                    className="pi-btn"
+                    onClick={() => {
+                      const actionId = `mcp-diag-${Date.now()}`;
+                      setLastMcpActionId(actionId);
+                      postToHost({ type: 'mcpDiagnose', actionId });
+                    }}
+                  >
+                    <Server size={12} />
+                    Test Connections
+                  </button>
+                </div>
               </div>
 
               {lastMcpActionId && cliOutputs[lastMcpActionId] && (
@@ -1124,9 +1135,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
                 <div className="pi-field">
                   <label className="pi-label">Scope &amp; Transport</label>
-                  <div style={{ display: 'flex', gap: 5 }}>
+                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                     <select
                       className="pi-select"
+                      style={{ flex: '1 1 90px' }}
                       value={mcpScope}
                       onChange={(e) => setMcpScope(e.target.value as 'global' | 'project')}
                     >
@@ -1135,6 +1147,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </select>
                     <select
                       className="pi-select"
+                      style={{ flex: '1 1 90px' }}
                       value={mcpType}
                       onChange={(e) => setMcpType(e.target.value as 'stdio' | 'http')}
                     >
@@ -1217,8 +1230,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               Object.entries(servers).map(([name, srv]) => (
                 <div key={`${scope}-${name}`} className="pi-card">
                   <div className="pi-card-header">
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <div className="pi-card-header-main">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <span className="pi-card-title">{name}</span>
                         <span className="pi-tag muted">{scope}</span>
                         <span className="pi-tag">{srv.exposure ?? 'codemode'}</span>
@@ -1228,7 +1241,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         <code>{srv.url || [srv.command, ...(srv.args ?? [])].join(' ')}</code>
                       </div>
                     </div>
-                    <div style={{ display: 'flex', gap: 5 }}>
+                    <div className="pi-card-actions">
                       {srv.url && (
                         <button
                           type="button"
@@ -1273,13 +1286,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <>
             <div className="pi-card">
               <div className="pi-card-header">
-                <div>
+                <div className="pi-card-header-main">
                   <h3 className="pi-card-title">VS Code Extension Runtime</h3>
                   <p className="pi-card-sub">
                     Active: <strong>{runtime?.description ?? 'Unknown'}</strong>
                   </p>
                 </div>
-                <div style={{ display: 'flex', gap: 5 }}>
+                <div className="pi-card-actions">
                   <button type="button" className="pi-btn" onClick={() => postToHost({ type: 'showLogs' })}>
                     Logs
                   </button>
@@ -1323,7 +1336,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
-              <label className="pi-field-row" style={{ cursor: 'pointer' }}>
+              <label className="pi-toggle-row">
                 <div>
                   <div className="pi-label">Auto-approve trusted VS Code workspaces (--approve)</div>
                   <div className="pi-hint">Loads project .pi/ extensions, MCP servers, and settings automatically.</div>
@@ -1458,7 +1471,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
-              <label className="pi-field-row" style={{ cursor: 'pointer' }}>
+              <label className="pi-toggle-row">
                 <span className="pi-label">Enable Automatic Context Compaction</span>
                 <input
                   type="checkbox"
@@ -1475,7 +1488,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </label>
 
-              <label className="pi-field-row" style={{ cursor: 'pointer' }}>
+              <label className="pi-toggle-row">
                 <span className="pi-label">Enable Automatic Retries on Rate Limit / 5xx</span>
                 <input
                   type="checkbox"
@@ -1494,6 +1507,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </>
         )}
+        </div>
       </div>
     </div>
   );
