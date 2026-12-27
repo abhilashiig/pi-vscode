@@ -640,7 +640,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           onClick={() => saveKeyForProvider(prov.id)}
                         >
                           <Save size={12} />
-                          Save to auth.json
+                          Save &amp; Reload Pi
                         </button>
                       </div>
                     </div>

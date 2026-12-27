@@ -175,6 +175,10 @@ export class PiRpcClient extends EventEmitter {
       if (wasActive) {
         this.proc = null;
       }
+      if (this.disposed) {
+        this.log(`Pi RPC process stopped cleanly (code=${code ?? 'null'}, signal=${signal ?? 'null'})`);
+        return;
+      }
       const stderrSummary = this.stderrLines.slice(-8).join('\n');
       const exitMsg = `Pi RPC process exited (code=${code ?? 'null'}, signal=${signal ?? 'null'})${
         stderrSummary ? `\n${stderrSummary}` : ''

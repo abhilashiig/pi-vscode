@@ -32,7 +32,7 @@ interface AttachedSurface {
   reveal: () => void;
 }
 
-export class PiWebviewController implements vscode.WebviewViewProvider {
+export class PiWebviewController implements vscode.WebviewViewProvider, vscode.Disposable {
   public static readonly viewType = 'pi.chatView';
 
   private readonly surfaces = new Map<string, AttachedSurface>();
@@ -44,9 +44,153 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
   private runtimeError?: string;
   private boundClient?: PiRpcClient;
   private autoNamedSessions = new Set<string>();
+  private isReloading = false;
+  private pendingReloadAfterTurn = false;
+  private configWatcher?: fs.FSWatcher;
+  private configWatchTimer?: NodeJS.Timeout;
+  private watchedAgentDir?: string;
+  private lastProviderConfigFingerprint = '';
 
   constructor(private readonly deps: WebviewControllerDeps) {
     this.bindRpcClient(deps.getRpcClient());
+    this.setupProviderConfigWatcher();
+  }
+
+  dispose(): void {
+    if (this.configWatchTimer) {
+      clearTimeout(this.configWatchTimer);
+      this.configWatchTimer = undefined;
+    }
+    if (this.configWatcher) {
+      this.configWatcher.close();
+      this.configWatcher = undefined;
+    }
+  }
+
+  private computeProviderConfigFingerprint(agentDir: string): string {
+    const readPart = (fileName: string): string => {
+      const fullPath = path.join(agentDir, fileName);
+      try {
+        return fs.readFileSync(fullPath, 'utf8');
+      } catch {
+        return '';
+      }
+    };
+    return `${readPart('auth.json')}\0${readPart('models.json')}`;
+  }
+
+  private markProviderConfigObserved(): void {
+    this.lastProviderConfigFingerprint = this.computeProviderConfigFingerprint(this.deps.configService.agentDir);
+  }
+
+  private setupProviderConfigWatcher(): void {
+    const agentDir = this.deps.configService.agentDir;
+    if (this.watchedAgentDir === agentDir && this.configWatcher) {
+      return;
+    }
+    if (this.configWatcher) {
+      this.configWatcher.close();
+      this.configWatcher = undefined;
+    }
+    this.watchedAgentDir = agentDir;
+    this.lastProviderConfigFingerprint = this.computeProviderConfigFingerprint(agentDir);
+
+    try {
+      fs.mkdirSync(agentDir, { recursive: true });
+      this.configWatcher = fs.watch(agentDir, (_eventType, filename) => {
+        if (filename && filename !== 'auth.json' && filename !== 'models.json') {
+          return;
+        }
+        if (this.configWatchTimer) {
+          clearTimeout(this.configWatchTimer);
+        }
+        this.configWatchTimer = setTimeout(() => {
+          this.configWatchTimer = undefined;
+          const nextFingerprint = this.computeProviderConfigFingerprint(agentDir);
+          if (nextFingerprint === this.lastProviderConfigFingerprint) {
+            return;
+          }
+          this.lastProviderConfigFingerprint = nextFingerprint;
+          this.broadcast({ type: 'configUpdate', config: this.deps.configService.getSnapshot() });
+          if (this.deps.getRpcClient().isRunning) {
+            void this.reloadRuntimeAndSync('Detected updated provider configuration and reloaded Pi models.');
+          }
+        }, 500);
+      });
+      this.configWatcher.on('error', () => {
+        // Ignore transient watcher errors (e.g. directory recreated externally)
+      });
+    } catch {
+      // Non-fatal if OS watcher cannot attach
+    }
+  }
+
+  private async reloadRuntimeAndSync(successToast?: string): Promise<void> {
+    if (this.isReloading) {
+      this.pendingReloadAfterTurn = true;
+      return;
+    }
+
+    const client = this.deps.getRpcClient();
+    let prevSessionFile: string | undefined;
+
+    if (client.isRunning) {
+      const currentState = await client.getState().catch(() => undefined);
+      if (currentState?.isStreaming) {
+        this.pendingReloadAfterTurn = true;
+        this.broadcast({
+          type: 'toast',
+          level: 'info',
+          message: 'Saved provider changes. Pi will reload available models once the current turn finishes.',
+        });
+        return;
+      }
+      prevSessionFile = currentState?.sessionFile;
+    }
+
+    this.isReloading = true;
+    this.runtimeStatus = 'starting';
+    this.broadcast({ type: 'runtimeStatus', status: 'starting', runtime: client.runtime });
+
+    try {
+      await this.deps.restartRuntime();
+      if (prevSessionFile && fs.existsSync(prevSessionFile)) {
+        try {
+          if (fs.statSync(prevSessionFile).size > 0) {
+            await client.switchSession(prevSessionFile);
+          }
+        } catch {
+          // Non-fatal if previous session cannot be restored
+        }
+      }
+      this.runtimeStatus = 'ready';
+      this.runtimeError = undefined;
+      this.broadcast({ type: 'runtimeStatus', status: 'ready', runtime: client.runtime });
+      await this.syncAll();
+      if (successToast) {
+        this.broadcast({ type: 'toast', level: 'info', message: successToast });
+      }
+    } catch (err) {
+      this.runtimeStatus = 'error';
+      this.runtimeError = err instanceof Error ? err.message : String(err);
+      this.broadcast({
+        type: 'runtimeStatus',
+        status: 'error',
+        runtime: client.runtime,
+        error: this.runtimeError,
+      });
+      this.broadcast({
+        type: 'toast',
+        level: 'error',
+        message: `Failed to reload Pi runtime: ${this.runtimeError}`,
+      });
+    } finally {
+      this.isReloading = false;
+      if (this.pendingReloadAfterTurn) {
+        this.pendingReloadAfterTurn = false;
+        void this.reloadRuntimeAndSync();
+      }
+    }
   }
 
   bindRpcClient(client: PiRpcClient): void {
@@ -78,6 +222,9 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
     });
 
     client.on('ready', () => {
+      if (this.isReloading) {
+        return;
+      }
       this.runtimeStatus = 'ready';
       this.runtimeError = undefined;
       this.broadcast({ type: 'runtimeStatus', status: 'ready', runtime: client.runtime });
@@ -117,8 +264,13 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
         event.type === 'session_info_changed' ||
         event.type === 'thinking_level_changed'
       ) {
-        void this.syncStateAndMessages();
-        this.deps.onStatusChanged();
+        if (event.type === 'agent_settled' && this.pendingReloadAfterTurn && !this.isReloading) {
+          this.pendingReloadAfterTurn = false;
+          void this.reloadRuntimeAndSync('Reloaded Pi models with updated provider configuration.');
+        } else {
+          void this.syncStateAndMessages();
+          this.deps.onStatusChanged();
+        }
       }
     });
 
@@ -674,6 +826,7 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
         }
 
         case 'refreshConfig': {
+          this.setupProviderConfigWatcher();
           this.broadcast({ type: 'configUpdate', config: this.deps.configService.getSnapshot() });
           return;
         }
@@ -758,11 +911,7 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
           return;
 
         case 'restartRuntime':
-          this.runtimeStatus = 'starting';
-          this.broadcast({ type: 'runtimeStatus', status: 'starting', runtime: client.runtime });
-          await this.deps.restartRuntime();
-          await this.syncAll();
-          this.broadcast({ type: 'toast', level: 'info', message: 'Pi runtime restarted and configuration reloaded.' });
+          await this.reloadRuntimeAndSync('Pi runtime restarted and configuration reloaded.');
           return;
 
         case 'showLogs':
@@ -784,19 +933,17 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
 
         case 'saveProviderApiKey': {
           this.deps.configService.saveProviderApiKey(msg.providerId, msg.key, msg.extraEnv);
+          this.markProviderConfigObserved();
           this.broadcast({ type: 'configUpdate', config: this.deps.configService.getSnapshot() });
-          this.broadcast({
-            type: 'toast',
-            level: 'info',
-            message: `Saved credentials for ${msg.providerId}. Restart Pi runtime to refresh available models.`,
-          });
+          await this.reloadRuntimeAndSync(`Saved credentials for ${msg.providerId} and refreshed available models.`);
           return;
         }
 
         case 'removeProviderCredential': {
           this.deps.configService.removeProviderCredential(msg.providerId);
+          this.markProviderConfigObserved();
           this.broadcast({ type: 'configUpdate', config: this.deps.configService.getSnapshot() });
-          this.broadcast({ type: 'toast', level: 'info', message: `Removed stored credential for ${msg.providerId}.` });
+          await this.reloadRuntimeAndSync(`Removed stored credential for ${msg.providerId} and refreshed available models.`);
           return;
         }
 
@@ -834,22 +981,18 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
 
         case 'saveModelsJson': {
           this.deps.configService.saveModelsJson(msg.modelsJson);
+          this.markProviderConfigObserved();
           this.broadcast({ type: 'configUpdate', config: this.deps.configService.getSnapshot() });
-          this.broadcast({ type: 'toast', level: 'info', message: 'Saved models.json. Restart Pi to load custom models.' });
+          await this.reloadRuntimeAndSync('Saved models.json and refreshed available models.');
           return;
         }
 
         case 'saveCustomProvider': {
           this.deps.configService.saveCustomProvider(msg.provider);
+          this.markProviderConfigObserved();
           this.broadcast({ type: 'configUpdate', config: this.deps.configService.getSnapshot() });
-          if (msg.reload) {
-            await this.deps.restartRuntime();
-            await this.syncAll();
-            this.broadcast({
-              type: 'toast',
-              level: 'info',
-              message: `Saved custom provider "${msg.provider.id}" and reloaded Pi models.`,
-            });
+          if (msg.reload !== false) {
+            await this.reloadRuntimeAndSync(`Saved custom provider "${msg.provider.id}" and reloaded Pi models.`);
           } else {
             this.broadcast({
               type: 'toast',
@@ -862,12 +1005,9 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
 
         case 'removeCustomProvider': {
           this.deps.configService.removeCustomProvider(msg.providerId);
+          this.markProviderConfigObserved();
           this.broadcast({ type: 'configUpdate', config: this.deps.configService.getSnapshot() });
-          this.broadcast({
-            type: 'toast',
-            level: 'info',
-            message: `Removed custom provider "${msg.providerId}".`,
-          });
+          await this.reloadRuntimeAndSync(`Removed custom provider "${msg.providerId}" and refreshed available models.`);
           return;
         }
 
@@ -978,6 +1118,7 @@ export class PiWebviewController implements vscode.WebviewViewProvider {
         case 'updateVscodeSetting': {
           const cfg = vscode.workspace.getConfiguration('pi');
           await cfg.update(msg.key, msg.value, vscode.ConfigurationTarget.Global);
+          this.setupProviderConfigWatcher();
           this.broadcast({ type: 'configUpdate', config: this.deps.configService.getSnapshot() });
           this.broadcast({ type: 'toast', level: 'info', message: `Updated VS Code setting pi.${msg.key}.` });
           return;

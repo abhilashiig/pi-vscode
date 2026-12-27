@@ -158,6 +158,7 @@ export function activate(context: vscode.ExtensionContext): void {
       void updateStatusBar();
     },
   });
+  context.subscriptions.push(webviewController);
 
   // Register Sidebar Webview Provider
   context.subscriptions.push(
