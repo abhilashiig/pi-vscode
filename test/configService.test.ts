@@ -55,6 +55,26 @@ describe('PiConfigService', () => {
     expect(anthAfter?.maskedKey).toBeUndefined();
   });
 
+  it('tracks OpenCode Zen (opencode) and OpenCode Go (opencode-go) as separate providers', () => {
+    const prevEnv = process.env.OPENCODE_API_KEY;
+    delete process.env.OPENCODE_API_KEY;
+    try {
+      service.saveProviderApiKey('opencode-go', 'oc-go-secret-key-9876');
+      const snap = service.getSnapshot();
+      const goProv = snap.providers.find((p) => p.id === 'opencode-go');
+      const zenProv = snap.providers.find((p) => p.id === 'opencode');
+
+      expect(goProv?.status).toBe('api_key');
+      expect(goProv?.maskedKey).toBe('oc-g••••••9876');
+      expect(zenProv?.status).toBe('none');
+      expect(zenProv?.maskedKey).toBeUndefined();
+    } finally {
+      if (prevEnv !== undefined) {
+        process.env.OPENCODE_API_KEY = prevEnv;
+      }
+    }
+  });
+
   it('merges settings.json preserving existing keys and toggles builtin extensions', () => {
     service.updateSettings('global', { defaultProvider: 'anthropic', defaultModel: 'claude-sonnet-4' });
     service.toggleBuiltinExtension('mcp', false, 'global');

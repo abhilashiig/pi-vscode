@@ -28,7 +28,8 @@ export const KNOWN_PROVIDERS: ProviderDefinition[] = [
   { id: 'google', name: 'Google Gemini', envVar: 'GEMINI_API_KEY', supportsOAuth: true, category: 'major' },
   { id: 'github-copilot', name: 'GitHub Copilot', envVar: 'COPILOT_GITHUB_TOKEN', supportsOAuth: true, category: 'major' },
   { id: 'openrouter', name: 'OpenRouter', envVar: 'OPENROUTER_API_KEY', supportsOAuth: false, category: 'major' },
-  { id: 'opencode', name: 'OpenCode Zen / Go', envVar: 'OPENCODE_API_KEY', supportsOAuth: false, category: 'major' },
+  { id: 'opencode', name: 'OpenCode Zen (Pay-as-you-go)', envVar: 'OPENCODE_API_KEY', supportsOAuth: false, category: 'major' },
+  { id: 'opencode-go', name: 'OpenCode Go (Subscription)', envVar: 'OPENCODE_API_KEY', supportsOAuth: false, category: 'major' },
   { id: 'radius', name: 'Radius (Earendil)', envVar: 'RADIUS_API_KEY', supportsOAuth: true, category: 'major' },
 ];
 
